@@ -1,0 +1,4 @@
+{"type":"user","message":{"content":"plan the auth refactor"},"timestamp":"2026-04-25T01:00:00Z"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"I'll start by reading the existing middleware."},{"type":"tool_use","name":"Read","input":{"file_path":"/repo/src/auth/middleware.ts"}}]},"timestamp":"2026-04-25T01:00:30Z"}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"TodoWrite","input":{"todos":[{"content":"Audit existing middleware","status":"completed"},{"content":"Draft new session model","status":"in_progress"},{"content":"Write migration","status":"pending"}]}}]},"timestamp":"2026-04-25T01:05:00Z"}
+{"type":"system","subtype":"away_summary","content":"Refactoring auth middleware to drop session token storage. Audit complete; drafting new session model. Next: migration plan + token revocation flow. (disable recaps in /config)","timestamp":"2026-04-25T01:30:00Z"}
