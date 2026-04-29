@@ -29,6 +29,7 @@ function encodeCwd(cwd) {
   // Mirror Claude Code's transcript-folder convention:
   // C:\Projects\HEARD -> C--Projects-HEARD
   return cwd
+    .replace(/[\\/]+$/, "")
     .replace(/^([A-Za-z]):/, "$1-")
     .replace(/[\\/]/g, "-")
     .replace(/[^A-Za-z0-9_-]/g, "-");
@@ -46,15 +47,17 @@ function safeGit(cwd, args) {
   }
 }
 
-function readTranscriptTail(transcriptPath, lines = 200) {
-  if (!transcriptPath || !fs.existsSync(transcriptPath)) return [];
+function readTranscript(transcriptPath) {
+  // { records, transcriptExisted } — distinguishes "missing file" from "empty file"
+  if (!transcriptPath || !fs.existsSync(transcriptPath)) {
+    return { records: [], transcriptExisted: false };
+  }
   const raw = fs.readFileSync(transcriptPath, "utf8").split(/\r?\n/).filter(Boolean);
-  const tail = raw.slice(-lines);
   const parsed = [];
-  for (const line of tail) {
+  for (const line of raw) {
     try { parsed.push(JSON.parse(line)); } catch { /* skip malformed */ }
   }
-  return parsed;
+  return { records: parsed, transcriptExisted: true };
 }
 
 function extractAwaySummary(records) {
@@ -131,16 +134,23 @@ function gitState(cwd) {
   return { branch, dirtySummary, status, log5 };
 }
 
-function formatSnapshot({ projectName, sessionId, event, cwd, transcriptRecords, git }) {
+function formatSnapshot({ projectName, sessionId, event, cwd, transcriptRecords, transcriptExisted, git }) {
   const now = new Date();
   const iso = now.toISOString();
   const human = now.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
   const awaySummary = extractAwaySummary(transcriptRecords);
   const lastAssistant = extractLastAssistant(transcriptRecords);
-  const whereYouWere =
-    awaySummary ||
-    (lastAssistant ? lastAssistant.split("\n").slice(0, 5).join("\n") : "(no summary captured)");
+  let whereYouWere;
+  if (awaySummary) {
+    whereYouWere = awaySummary;
+  } else if (lastAssistant) {
+    whereYouWere = lastAssistant.split("\n").slice(0, 5).join("\n");
+  } else if (!transcriptExisted) {
+    whereYouWere = "(empty session — no conversation before close)";
+  } else {
+    whereYouWere = "(no summary captured — try /summary mid-session for narrative recap)";
+  }
 
   const todos = extractActiveTodos(transcriptRecords);
   const recentFiles = extractRecentFiles(transcriptRecords);
@@ -238,7 +248,7 @@ function main() {
   const encoded = encodeCwd(cwd);
   const snapshotDir = path.join(SNAPSHOTS_ROOT, encoded);
 
-  const records = readTranscriptTail(transcriptPath);
+  const { records, transcriptExisted } = readTranscript(transcriptPath);
   const git = gitState(cwd);
 
   const body = formatSnapshot({
@@ -247,6 +257,7 @@ function main() {
     event,
     cwd,
     transcriptRecords: records,
+    transcriptExisted,
     git,
   });
 
