@@ -14,13 +14,20 @@ const MARKER = "claude-snapshot";
 
 function loadSettings() {
   if (!fs.existsSync(SETTINGS)) return {};
+  let parsed;
   try {
-    return JSON.parse(fs.readFileSync(SETTINGS, "utf8"));
+    parsed = JSON.parse(fs.readFileSync(SETTINGS, "utf8"));
   } catch (err) {
     console.error(`Could not parse ${SETTINGS}: ${err.message}`);
     console.error(`Refusing to overwrite. Fix the JSON and re-run.`);
     process.exit(1);
   }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    console.error(`${SETTINGS} did not parse to a JSON object (got ${Array.isArray(parsed) ? "array" : parsed === null ? "null" : typeof parsed}).`);
+    console.error(`Refusing to overwrite. Restore a valid settings.json and re-run.`);
+    process.exit(1);
+  }
+  return parsed;
 }
 
 function saveSettings(obj) {
