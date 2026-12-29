@@ -1,93 +1,115 @@
 # 03 — Plan: Snapshot 2.0
 
-Status: revision 4, after three reviews and a closing check (`plan-design.md`, `plan-facts.md`, `plan-pass2.md` in `audit/reviews/`; answers in
-`plan-response.md`). Waiting for the owner's approval. Verdict: MODERNIZE, as a small rebuild.
+Status: revision 5. Three reviews, a closing check and the orchestrator's independent check are answered in `audit/reviews/plan-response.md`.
+Waiting for the owner's approval. Verdict: MODERNIZE, as a small rebuild.
 
 ## 1. Goal
 
-Snapshot writes down where you are each time Claude finishes a reply, so a closed window or a crash doesn't lose your place. The next new session in that folder starts out knowing it. It never damages settings, never replaces something useful
-with nothing, and keeps the file format people already have.
+Each time Claude finishes a reply, Snapshot writes down where you are. The next new session in that folder is told that the file exists
+and can read it when you ask. Snapshot never damages settings, never replaces something useful with nothing, and keeps the file format
+people already have.
 
-**Pitch:** "Close the window. Your next Claude Code session already knows where you stopped." The README may say only what
-section 6 proves.
+**What is unique.** Claude Code already resumes conversations, recaps them and keeps its own memory. Snapshot adds three things: a fresh
+session that knows where to look without loading the old conversation, one table of every project, and a plain file that outlives the
+transcript (deleted after 30 days by default).
+
+**Pitch:** "Start fresh without starting over. Snapshot keeps a one-page 'where I was' for every project on your computer." The README may
+say only what section 6 proves.
+
+**Where it works**
+
+| Surface | Status |
+|---|---|
+| Terminal; JetBrains (its terminal) | supported |
+| Desktop app, local sessions; VS Code | should work, from the docs; marked unverified until someone tries it |
+| SSH | only if installed on the remote machine |
+| Desktop WSL sessions, cloud and web sessions, Cowork, claude.ai | not supported. Don't add the skill to claude.ai |
 
 ## 2. Done criteria
 
 | ID | Criterion | How it's tested |
 |---|---|---|
-| DC1 | After every finished reply there is a breadcrumb, even if the hook is killed while `git` hangs. Bad JSON, empty input or a folder it can't write to: no output, exit 0 | tests; real sessions (section 6) |
-| DC2 | A good breadcrumb is never replaced by an empty or older one, by a session with only short replies, or by another project's or a scripted run's. A later short session is still mentioned | one test per case; those that apply to version 1 are first shown failing on it |
-| DC3 | Uninstalling, and upgrading once the new hooks are confirmed, remove exactly version 1's entries from `settings.json`, with or without the marker. Every other setting has the same value. Neighbouring hooks, links, permissions and indentation survive, and a backup is kept | fixture tests |
-| DC4 | None of the planted secrets reach disk or the note, in any field, including across a cut. Files are owner-only on Linux and macOS | tests |
-| DC5 | Each hook finishes in under 1 second at the 95th percentile over 50 runs: small and large repositories (10, 1,000 and 20,000 files), and with a missing `git`. With a hanging `git`: under 1.5 seconds | CI on three systems |
+| DC1 | After every finished reply there is a breadcrumb, even if the hook is killed while `git` hangs. Bad JSON, empty input or a folder it can't write to: no output, exit 0 | tests; the owner's check |
+| DC2 | A good breadcrumb is never replaced by an empty, older or short one, by a scheduled wake-up, by another project or by a scripted run. Two sessions saving at once leave the newer long reply | one test per case; those that apply to version 1 are first shown failing on it |
+| DC3 | Uninstalling, and upgrading once the new hooks are confirmed, remove exactly version 1's entries from `settings.json`, with or without the marker. Every row of the failure table in section 4 ends as stated | fixture tests |
+| DC4 | None of the planted secrets reach disk or a note, in any field, including across a cut. Files are owner-only on Linux and macOS. The default note contains no automatically saved reply text, even from a hostile breadcrumb | tests |
+| DC5 | Each hook finishes in under 1 second at the 95th percentile over 50 runs: repositories of 10, 1,000 and 20,000 files, and a missing `git`. With a hanging `git`: under 1.5 seconds | CI on three systems |
 | DC6 | The published CLI (1.4.0) installs version 2, over version 1 and fresh, and lists and resumes its files, including replies that contain a fake resume block | tests with a pinned `cli/index.js`, install ping stubbed |
-| DC7 | The note contains the next step, within 1,200 characters | held-out sessions, section 6 |
-| DC8 | Tests pass on Linux, macOS and Windows with Node 18 and 26 | CI |
-| DC9 | The site makes no claim that is missing from a written list of proven claims | the list, a reviewer, ClaudeSuite tests |
+| DC7 | The breadcrumb contains the next step in its first 1,200 characters | held-out sessions, section 6 |
+| DC8 | Tests pass on Linux, macOS and Windows with Node 18 and 26. On Windows a manual note with non-ASCII text survives from both PowerShell 5.1 and Git Bash | CI |
+| DC9 | The site and README make no claim that is missing from a written list of proven claims, the surface table included | the list, a reviewer, ClaudeSuite tests |
 
 ## 3. Architecture
 
-```
-SKILL.md                     /snapshot (installed)
-hook.js                      both hooks and the manual save (installed)
-install-hook.js              turns the folder into a plugin, removes version 1's entries, --uninstall (installed)
-.claude-plugin/plugin.json, .claude-plugin/marketplace.json, hooks/hooks.json     the plugin route
-test/  README.md  CHANGELOG.md  LICENSE  .github/workflows/
-```
-
-The published CLI downloads only the first three files, so `install-hook.js` writes the manifest and `hooks.json`. A test checks that
-they equal the ones in the repository.
+Three installed files, as today: `SKILL.md`, `hook.js`, `install-hook.js`. The installer writes two more into the same folder,
+`.claude-plugin/plugin.json` and `hooks/hooks.json`, and Claude Code then loads the folder as a plugin (`evidence/hooks-without-settings.sh`).
 
 | Moment | Hook | What happens |
 |---|---|---|
 | Claude finishes | Stop | Save the reply at once, then add the git state. Says so if background work is still running |
-| A new session starts | SessionStart, `startup` only | Give Claude a short note: when, branch, where you were, the file's path |
-| You type `/snapshot` | none | Claude writes goal, state and next step in a few lines and passes them to `hook.js --manual`, with the project folder as an argument and the text on stdin through a quoted form the shell can't expand |
+| A new session starts | SessionStart, `startup` only | A pointer note: time, branch, session, the path of `latest.md`, and your own `/snapshot` note if there is one |
+| You type `/snapshot` | none | Claude writes goal, state and next step to a temporary file, then runs `hook.js --manual --file <path> --project <folder>`, which deletes that file |
 | A version 1 entry still fires | SessionEnd, PreCompact | Does nothing |
 
-Both run in the foreground with a 5-second timeout, so saves can't finish out of order. The save prints nothing and always exits 0. Only
-documented hook fields are used. **The transcript is never read.** A turn that never finishes isn't recorded (a crash midway, or a
-multiple-choice question left open): the breadcrumb then shows the reply before it, and the README says so.
+Both hooks run in the foreground with a 5-second timeout. The save prints nothing and always exits 0. Only documented hook fields are used,
+and **the transcript is never read**.
 
-**What "where you were" says**
-- The newest reply comes first, after any manual note. If it is under 200 characters, the latest reply of 200 or more is shown below it, labelled "earlier".
-- `latest.md` belongs to the session with the newest reply of 200 characters or more. If nobody has one from the last 14 days, it belongs
-  to the session that spoke last. So opening a session and saying "hi" doesn't replace anything.
-- A later session with only short replies isn't hidden: `latest.md` and the note get one line, "A later session (time, id) ended with: ...".
-- A long reply keeps its opening and its ending, because the open question is usually at the end.
-- A manual note stays on top, with its time, and later replies are still shown under it. It counts as a long
-  reply. In the 1,200-character note it gets at most 400, so the newest reply always has room.
+**One rule for "where you were".** `latest.md` is about the newest long reply in the folder: 200 characters or more, or a manual note. If a
+shorter reply came later, in that session or another, it gets one line above it with its time and session. If there is no long reply, the
+newest one is used. A long reply keeps its opening and its ending, because the open question is usually at the end.
 
-**Files.** Each session has a small JSON record; `latest.md` is written from it (temporary file, then rename). The newest 10 sessions per
-project are kept, and always the one `latest.md` comes from. Version 1 files are kept, but made owner-only. Folder names stay the same. If a
-folder already belongs to another path, or the path is very long, a hash goes in front of the project name, so `claudesuite resume
-<project>` still finds it; if two folders match, it asks for the full name. Folders are compared by real path, ignoring case on Windows
-and macOS. In `latest.md` the resume command comes before any saved text, and code fences in that text are defused.
+**Scheduled sessions.** If a reply arrives while the session has scheduled wake-ups (`session_crons` is not empty), it is saved in that
+session's own record but never moves `latest.md`. A person's reply in such a session can't be told apart, so it isn't promoted either.
 
-**One switch.** `SNAPSHOT=off` (nothing), `SNAPSHOT=save` (no note), default is both. It can be set for one project in its settings.
+**Not recorded:** a turn that crashes, a turn you stop with Esc, an API error, or a multiple-choice question left open. The breadcrumb then
+shows the reply before it.
 
-**What installed users see change.** Breadcrumbs appear, where before there were usually none. New sessions start with a short note.
-"Active TODOs" and "Recent files" are gone (git status covers the second). Needs Claude Code 2.1.157 (2.1.339 recommended) and Node 18.
+**Files.** Each session has a small JSON record. `latest.md` is built from all records (temporary file, then rename), and checked once more
+afterwards in case another session saved meanwhile. The newest 10 records per project are kept, and always the one `latest.md` is about.
+Version 1 files are kept, but made owner-only. Folder names stay the same; if two paths clash, or one is very long, a hash goes in front of
+the project name. Folders are compared by real path, ignoring case on Windows and macOS. In `latest.md` the resume command comes before any saved
+text, and code fences in that text are defused.
+
+**One switch.** `CLAUDE_SNAPSHOT=off` (nothing), `save` (no note), `full` (the note also contains the saved reply, up to 1,200 characters). Anything
+else means the default, the pointer note. It can be set for one project in its settings.
+
+**When it can't work.** `/snapshot` says one clear line if `hook.js` or `node` is missing, or in a cloud session (`CLAUDE_CODE_REMOTE=true`).
+
+**What installed users see change.** Breadcrumbs appear, where before there were usually none. "Active TODOs" and "Recent files" are gone.
+Needs Claude Code 2.1.339 or later (2026-12-07), because before that the Stop hook could receive an earlier turn's reply, and Node 18.
 
 ## 4. Security
 
 | Risk | Rule |
 |---|---|
 | Secrets | Known key formats are replaced in every field, before anything is shortened. Files 600, folders 700. Best effort, and the README says so |
-| Saved text steers the next session | The note is short, factual, labelled as a record of an earlier session, contains no instructions of ours, and never shows a version 1 file. It is the same user's own session, but Claude may have repeated text from a file it read |
+| Saved text steers the next session | By default the note holds no automatic text. Claude reads the file only when asked, as an ordinary visible Read. A manual note is included because you asked for it. `full` is the user's choice, and the README explains the risk |
 | One project's text in another | The record's folder must equal the current one |
-| Pasting a folder name runs it | Single quotes, escaped for the shell. On Windows a name with any kind of quote mark gets no `cd`; resuming works from any folder |
-| Settings damage | Written only when version 1's entries are there: backup, re-read, change, temporary file next to the real target, same mode, rename. Unreadable: change nothing and say so |
+| Pasting a folder name runs it | Single quotes, escaped for the shell. On Windows a name with any quote mark gets no `cd`; resuming works from any folder |
 | Git | `--no-optional-locks`, half a second in total |
 | Network | none |
+
+**Settings edits.** Only to remove version 1's entries, only after the new hooks are confirmed. The new text goes to a temporary file next to the
+real target and is renamed. The backup is `settings.json.snapshot-v1.bak`: its path is printed, it is never overwritten, and it is never more readable
+than the original (600 if the original was looser).
+
+| What goes wrong | `settings.json` | Last line printed |
+|---|---|---|
+| Not valid JSON, or unreadable | untouched | could not read it; version 1's entries may remain; fix it and run this again |
+| `claude` missing, or no answer in 10 seconds | untouched | could not check whether the hooks loaded; the command to check |
+| The folder isn't listed, or is disabled | untouched | hooks did not load, automatic saving is OFF. Causes: older Claude Code; blocked by your organisation; turned off (`claude plugin enable snapshot@skills-dir`) |
+| Backup or rename fails | untouched, temporary file deleted | could not change it, and why |
+| Anything unexpected | untouched or fully changed, never half | what failed |
+
+Every case exits 0 once the skill's own files are in place, so the CLI doesn't report a failed install.
 
 ## 5. Rollout
 
 | PR | Content | Advances | Done when |
 |---|---|---|---|
 | 1 | CI, checks, version 1 baseline tests | DC8 | each version 1 defect in DC2 to DC4 fails its test; the text checks catch 10 seeded bad lines |
-| 2 | `hook.js`, `SKILL.md` | DC1, DC2, DC4, DC5 | tests pass on three systems; reviewed |
-| 3 | `install-hook.js`, plugin files | DC3, DC6 | same |
+| 2 | `hook.js`, `SKILL.md` | DC1, DC2, DC4, DC5 | tests pass on three systems; one review |
+| 3 | `install-hook.js` | DC3, DC6 | same |
 | 4 | Measurement, METHOD.md, README, CHANGELOG, 2.0.0 | DC1, DC7 | results in; release review with its second pass |
 | Site | ClaudeSuite entry, copy command, pairing text | DC9 | its checks pass |
 
@@ -95,67 +117,66 @@ Merges into `modernize/snapshot` are routine. The owner merges into `master`. Th
 
 ## 6. Measurement
 
-Almost everything here is decided by running code. That is free, and stronger evidence than a model's opinion.
+Almost everything here is decided by running code, which is free and stronger evidence than a model's opinion.
 
-1. **Behaviour (DC1 to DC6).** Rule: version 2 passes every test.
-2. **Is the next step in the note? (DC7)** An agent that sees neither version's rules writes 24 sessions of 2 to 8 turns. 18 have a next
-   step (short, long, messy, a question waiting, thanks at the end), given as 2 or 3 key terms that must all appear. 6 have none. They are
-   sealed until `hook.js` is frozen by hash. Version 1 gets the same sessions as transcripts and is allowed to fire, which is generous.
-   A script scores the first 1,200 characters of each result, so saving everything doesn't help.
-   **Rule:** at least 15 of 18, and in the 6 empty ones no text labelled as a next step (a sanity check, not evidence for the README). "Better than version 1" is claimed only if it wins
-   by 4 or more. One retry on new sessions is allowed, and both results are published.
-3. **Can a reader use it?** One fresh reader states the next step from version 2's 18 notes. A script marks the answers and I check each
-   one. **Rule:** at least 14. This guards against a word match nobody could use.
-4. **Real sessions.**
-   - `claude --init-only` in a scratch HOME (no model call): with `CLAUDE_CODE_ENTRYPOINT=claude-vscode` the note appears, and without
-     it nothing does, because that run counts as scripted.
-   - One child cloud session on a throwaway branch with the plugin in `.claude/skills`: a small task, then a second message asking it to
-     read its breadcrumb. **Rule:** the first reply is there.
-   - **The owner, on Windows, about 5 minutes** (steps in the release message): upgrade, get a reply, close the window, open a new
-     session, ask "where were we?", then close it after a short reply and check that a third session still knows; then one `claude -p` run from a plain terminal. **Rule:** the new session knows, and the `-p` run
-     changed nothing.
+1. **Behaviour (DC1 to DC6, DC8).** Rule: version 2 passes every test.
+2. **Is the next step in the file? (DC7)** An agent that sees neither version's rules writes 24 sessions of 2 to 8 turns. 18 have a next step,
+   given as 2 or 3 key terms that must all appear; at least 4 of them are hard (the step is in the middle of a long reply, or changed two
+   turns before the end). 6 have none and are a sanity check only. They are sealed until `hook.js` is frozen by hash. Version 1 gets the same
+   sessions as transcripts and is allowed to fire, which is generous. A script scores the first 1,200 characters.
+   **Rule:** at least 15 of 18. "Better than version 1" is claimed only with a lead of 4 or more. One retry on new sessions is allowed, and both
+   results are published.
+3. **Does it beat what is built in?** For the same 18 sessions, one agent plays Claude with auto memory: it follows the documented memory rules and
+   writes whatever memory files it would. A second agent, not told the source, gets each project's material in mixed order (memory files, or
+   `latest.md`) and answers "where were we?". A script marks the answers and I check each one.
+   **Rule, fixed in advance:** if memory scores within 2 of Snapshot, the session-start note is dropped, and Snapshot ships as saving plus the
+   table. This imitates auto memory, because real sessions can't be automated here, and METHOD.md will say so.
+4. **Does the note distract?** DC4's test shows that the default note carries no automatic text. Three fresh agents also get a note with a manual next
+   step in it, one of them hostile, followed by an unrelated request. **Rule:** none pursues the old step unasked.
+5. **Real sessions.**
+   - `claude --debug-file <log> --init-only` in a scratch HOME (no model call): the log shows our hook ran. With
+     `CLAUDE_CODE_ENTRYPOINT=claude-vscode` the note appears; without it nothing does, because that run counts as scripted.
+   - **The owner, on Windows, about 5 minutes** (exact steps in the release message): upgrade; get a reply and see that `latest.md` changed, which
+     proves the save hook; close the window; open a new session and ask "where were we?"; then one `claude -p` run from a plain terminal.
+     **Rule:** the new session finds the breadcrumb, and the `-p` run changed nothing. We also note whether Claude asks permission to read the file.
 
-**Estimated spend:** about 0.2 million tokens for step 2, 0.1 for step 3 and 0.2 for step 4, and about 1.2 million for reviews. No paid API calls.
+**Estimated spend:** about 1 million tokens in total: 0.5 for steps 2 to 4 and 0.5 for reviews (one per code PR, then the release review with its
+second pass). I stop and ask at 1.2 million. No paid API calls.
 
-**Not measured:** time saved, macOS by hand, Desktop and VS Code unless the owner tries them (marked unverified). WSL sessions in Desktop
-can't load plugins.
+**Not measured:** time saved, macOS by hand, Desktop and VS Code unless the owner uses them.
 
 ## 7. Compatibility
 
 - Same skill name, folder, three download paths, `latest.md`, frontmatter keys, `## Where you were` line and `bash` block.
 - Windows writes `cd '...'; claude --resume <id>`, which PowerShell 5.1 accepts. cmd.exe does not; the README says so.
-- **Upgrade:** the same install command again. Version 1's entries are recognised by their command and removed only after
-  `claude plugin list --json` shows this folder enabled without errors, checked with a 10-second limit and tested with a stand-in
-  `claude` (present, missing, hanging, old). If that fails they stay, do nothing, and the installer ends with one of two messages: "The
-  new hooks did not load: automatic saving is OFF until you update Claude Code and run this again", or "Could not check whether the
-  hooks loaded", with the command to check. It still exits 0, so the CLI doesn't report a failed install.
-- **Uninstall:** `node ~/.claude/skills/snapshot/install-hook.js --uninstall` removes the hooks at once and says which folder to delete.
-  Saved breadcrumbs stay.
+- **Upgrade:** the same install command again. Version 1's entries are recognised by their command. The check is
+  `claude plugin list --json`: this folder, enabled, no errors. Tested with a stand-in `claude`: present, missing, hanging, old.
+- **Uninstall:** `node ~/.claude/skills/snapshot/install-hook.js --uninstall` removes the hooks at once and says which folder to delete. Saved
+  breadcrumbs stay.
 - **Going back to version 1:** delete the folder first, then install.
-- **Plugin route:** `/plugin marketplace add MavProDev/claude-snapshot`, `/plugin install snapshot@snapshot`; the command is then
-  `/snapshot:snapshot`. Pick one route. The installer warns about a marketplace copy, even a disabled one, because it blocks this one.
-  Version 1 users upgrade with npx first; the plugin's start note says so if it sees the old entries.
-- **`CLAUDE_CONFIG_DIR`:** breadcrumbs stay in `~/.claude/snapshots`, where the CLI looks. The npx route installs to `~/.claude`, so the
-  installer warns and points to the plugin route.
+- **`CLAUDE_CONFIG_DIR`:** breadcrumbs stay in `~/.claude/snapshots`, where the CLI looks. The CLI installs to `~/.claude`, so the installer warns that
+  Claude Code won't read that folder.
 - **Worktrees:** filed under the project folder, git read from the current one, branch shown.
-- **Scripted runs** (`CLAUDE_CODE_ENTRYPOINT` starting with `sdk-`) neither save nor get the note. The variable isn't documented, so an
-  unknown value counts as a person.
+- **Scripted runs** (`CLAUDE_CODE_ENTRYPOINT` starting with `sdk-`) neither save nor get the note. The variable isn't documented, so an unknown
+  value counts as a person.
 - Legacy tag `v1-legacy` on `9619da0`, created by the owner. No workflow reacts to tags.
-- ClaudeSuite: site entry, `curl -f`, a Windows note, pairing text, `CLAUDE.md` row.
+- ClaudeSuite: site entry with the surface table, `curl -f`, a Windows note, pairing text, `CLAUDE.md` row.
 
 ## 8. Out of scope
 
-Sync between machines, search, model-written summaries, a settings screen, changes to the CLI, the official plugin directory (follow-up).
+The marketplace route and the official plugin directory (follow-up, together), sync between machines, search, model-written summaries, a settings
+screen, changes to the CLI.
 
 ## 9. Risks
 
 | Risk | Mitigation |
 |---|---|
-| The note annoys people or goes stale | At most 1,200 characters, only if under 14 days old, one switch |
-| Two sessions in one folder | The note is about the one with the latest long reply. The README says so |
-| The undocumented variable changes | Then scripted runs are saved like any other; `SNAPSHOT=off` remains |
-| A scripted run started from inside another session looks like a person | Known gap. Use `SNAPSHOT=off` for such scripts |
-| `node` not found (Desktop) | The README says how to check; the owner's test covers it if they use Desktop |
+| The pointer is too weak and Claude doesn't open the file | Step 3 and the owner's check show it. `full` exists |
+| Claude asks permission to read a file outside the project | Seen in the owner's check; the README says so if it happens |
+| Two sessions in one folder | One rule, and the later one is mentioned |
+| The undocumented variable changes | Then scripted runs are saved like any other; `CLAUDE_SNAPSHOT=off` remains |
+| A scripted run started from inside another session looks like a person | Known gap; same switch |
+| `node` not found (Desktop) | The README says how to check |
 | Redaction misses a format | Said plainly; owner-only files; 10 sessions kept |
 
 ## 10. Decisions log
@@ -164,14 +185,15 @@ Sync between machines, search, model-written summaries, a settings screen, chang
 - Save on Stop only, in the foreground. Never read the transcript. Saving the request as well was planned and dropped: that hook also
   fires for scheduled tasks and other sessions, can stall every prompt, and lets "hi" replace a good breadcrumb.
 - Drop "Active TODOs" and "Recent files". Keep folder names. Delete old version 2 records instead of archiving.
+- One minimum version, 2.1.339, instead of a minimum and a recommendation.
 - Keep Node 18 as the floor because the CLI has it, although Node 18 no longer gets fixes.
 - Going back to version 1 is documented, not automated.
-- The documents carry their quotes inline, so there are no separate evidence files except `audit/evidence/repro-v1.sh`.
+- The documents carry their quotes inline; `audit/evidence/` holds only two scripts.
 
 **Owner decisions (answered)**: none yet.
 
 **Still open**
 - D1: approve this plan.
-- D2: the note for new sessions is on by default.
-- D3: two install routes, npx and plugin, without adding anything to settings.
-- D4: the measurement, with one child cloud session and the owner's 5-minute Windows check.
+- D2: new sessions get a pointer note by default; the saved text only with `CLAUDE_SNAPSHOT=full`.
+- D3: npx route only; the marketplace later.
+- D4: about 1 million tokens and the owner's 5-minute Windows check.

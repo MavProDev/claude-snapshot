@@ -8,14 +8,14 @@ Resumable record. A fresh session starts at "How to resume".
 |---|---|---|
 | 1 Audit | done 2026-12-29 | `audit/01-AUDIT.md`, `audit/evidence/repro-v1.sh` |
 | 2 Research | done 2026-12-29 | `audit/02-RESEARCH.md` |
-| 3 Plan | revision 4 sent for the owner's approval 2026-12-29 | `audit/03-PLAN.md`, `audit/reviews/plan-*.md` |
+| 3 Plan | revision 5 after the orchestrator's check, waiting for the owner's approval 2026-12-29 | `audit/03-PLAN.md`, `audit/reviews/plan-*.md` |
 | 4 to 7 | not started; need the owner's approval of the plan | |
 
 ## Open PRs
 
 | Branch | Base | PR | CI | Review | Next step |
 |---|---|---|---|---|---|
-| `modernize/snapshot-audit` | `master` | #1 (draft) | none yet | three reviews and a closing check done | after approval: retarget to `modernize/snapshot` and merge |
+| `modernize/snapshot-audit` | `master` | #1 (draft) | none yet | three reviews, a closing check and the orchestrator's check done | after approval: retarget to `modernize/snapshot` and merge |
 
 ## Key facts
 

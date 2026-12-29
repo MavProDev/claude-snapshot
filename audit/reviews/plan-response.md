@@ -55,3 +55,27 @@ This replaces the answers to D-5, D-9/F-1, D-17 and D-26 above.
 
 P-17 to P-21: all accepted, with the reviewer's own fixes. P-17 (a later short session left no trace) was the one HIGH. These last edits were
 not reviewed again; each becomes a DC2 or DC3 test in PR 2 or PR 3. "Can hardly fail" for the six empty sessions: kept as a sanity check only.
+
+## The orchestrator's independent check, answered in revision 5
+
+Its numbers are its own, not those of the first review above. I re-read the docs behind each new platform fact.
+
+| Item | Answer |
+|---|---|
+| D-2 pointer note | Accepted. `full` is opt-in. Hostile-breadcrumb test in DC4. Side effect noted: reading a file outside the project may ask for permission |
+| D-1, D-3 pitch and baseline | Pitch accepted. The dialog that can look up the previous conversation is offered on some plans, for some conversations. Baseline **changed**: auto memory is imitated by an agent, because real sessions can't be automated here. The drop rule is accepted as given |
+| D-1, D-3 unrelated prompts | **Changed**: 3 live runs, not 6 to 8. The default note carries no reply text, which a test proves for free; only a manual note can distract. Each live run costs about 90,000 tokens. Hard cases: 4 |
+| D-10, F1 surfaces | Accepted |
+| D-7, F2 one route | Accepted. The generated plugin files then exist only in the installer |
+| D-9, F5 no cloud session, spend | Accepted. The total is about 1 million, with a stop at 1.2 |
+| D-5 note through a file | Accepted |
+| D-4 failure table, backup | Accepted |
+| F3 three causes | Accepted |
+| D-6 scheduled wake-ups | Accepted. The rule and its cost are stated |
+| D-8 one rule | Accepted. It replaces the takeover, 14-day and 400-character rules |
+| F4 version | Accepted as the floor |
+| F6 Esc | Accepted |
+| D-11 name | Accepted |
+| D-12 two saves at once | Accepted as a test and a second look after writing; no lock. The hanging `git` stand-in on Windows is a real program, not a shell trick |
+
+Nothing was declined outright.
