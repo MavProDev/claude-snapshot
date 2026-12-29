@@ -31,3 +31,22 @@ Every finding was checked against the quoted source or the reproduction. None wa
 | D-28 | Accepted. Installer split from the hook; a claim list for DC9; the seeded-line test stays, because the program standard asks for it |
 | F-3, F-17, F-19 to F-23 | Accepted. Audit and research corrected |
 | F-6, F-11, F-12, F-14, F-16, F-18 | Accepted. Research and plan corrected |
+
+## Second pass (`plan-pass2.md`), answered in revision 3
+
+| Finding | Answer |
+|---|---|
+| P-1, P-2, P-9, P-11 | Accepted. The UserPromptSubmit hook is dropped, which was the cause. P-1 also applied to replies: a session needs one long reply to take over `latest.md`. Silence and exit 0 are now in DC1 |
+| P-3 | Accepted. Half a second for `git`; separate limit when it hangs |
+| P-4 | Accepted. The check runs both ways |
+| P-5 | Accepted, with the reviewer's rule: newest first, 200 characters |
+| P-6, P-7 | Accepted. `--json`, stand-in tests, plain last line |
+| P-8 | Accepted. Folder as an argument, quoted text |
+| P-10 | Accepted. Pending work is named; open questions are a stated limit, with no extra hook |
+| P-12 | Accepted. Reply first, then `git`; the claim is gone |
+| P-13 | Accepted. Real paths; the clash case is described correctly |
+| P-14 | Accepted. Key terms, one retry, both results published |
+| P-15 | Accepted as a known gap |
+| P-16 | Accepted. All three cut; the reader test is for version 2 only |
+
+This replaces the answers to D-5, D-9/F-1, D-17 and D-26 above.

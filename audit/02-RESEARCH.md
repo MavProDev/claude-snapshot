@@ -6,9 +6,8 @@ All documentation pages were fetched on 2026-12-29 from `https://code.claude.com
 ## 0. Headline findings
 
 1. **Version 1 never saves on a normal exit.** `other` is one of five reasons, and leaving at the prompt is `prompt_input_exit`.
-2. **There is a documented field for what Snapshot needs.** The Stop event carries Claude's last reply after every finished turn,
-   and UserPromptSubmit carries your request. Together they cover a crash or a closed window, which no end-of-session hook can, and
-   the transcript is not needed at all.
+2. **There is a documented field for what Snapshot needs.** The Stop event carries Claude's last reply after every finished turn.
+   Saving then survives a later crash or closed window, which no end-of-session hook can promise, and the transcript is not needed.
 3. **A skill folder can load its own hooks.** With a manifest in it, `~/.claude/skills/snapshot/` loads as a plugin, so
    `settings.json` need not be edited. ✔︎
 4. **Resuming is built in now.** What is still missing is a new session that knows where the last one stopped.
@@ -25,7 +24,7 @@ All documentation pages were fetched on 2026-12-29 from `https://code.claude.com
 | R1 | SessionEnd reasons: `clear`, `resume`, `logout`, `prompt_input_exit`, `other`. "SessionEnd hooks have a default timeout of 1.5 seconds"; a `timeout` in a settings file raises it, up to 60 seconds; "Timeouts set on plugin-provided hooks don't raise the budget." | Don't depend on SessionEnd | hooks |
 | R1 | Stop: "Runs when the main Claude Code agent has finished responding. Does not run if the stoppage occurred due to a user interrupt." | Save on Stop. API errors fire StopFailure, whose `last_assistant_message` is the error text: never save it | hooks |
 | R1 | "set `"async": true` to run the hook in the background while Claude continues working" | **Not used.** "Claude Code kills any async hook still running at teardown" (`-p`), `timeout` is not enforced, and "Each execution creates a separate background process", so saves can finish out of order | hooks |
-| R1 | UserPromptSubmit receives the `prompt` text; default timeout 30 seconds | Record the request first, so an unfinished turn is not lost | hooks |
+| R1 | UserPromptSubmit receives the `prompt` text; default timeout 30 seconds | **Not used.** It also fires for scheduled tasks, background subagents and messages from other sessions, and "a stuck hook stalls the session" | hooks |
 | R1 | SessionStart sources include `startup`; "`additionalContext`: String added to Claude's context at the start of the conversation"; "Write the text as factual statements rather than imperative system instructions." | The note for a new session | hooks |
 | R2 | "The entry format is internal to Claude Code and changes between versions, so scripts that parse these files directly can break on any release." | Transcript is optional extra detail only | sessions |
 | R2 | "The `last_assistant_message` field contains the text content of Claude's final response, so hooks can access it without parsing the transcript file." Added in 2.1.47 (2026-02-18) | Main source of the text | hooks, changelog |
@@ -46,7 +45,7 @@ All documentation pages were fetched on 2026-12-29 from `https://code.claude.com
 | B | Status |
 |---|---|
 | B1 a normal exit is not `other` | resolved: documented reason `prompt_input_exit`. Not yet observed in a real session |
-| B2 a skill folder can ship hooks | resolved ✔︎ loads, and its SessionStart hook fires under `claude --init-only`, which makes no model call. Stop still to be seen |
+| B2 a skill folder can ship hooks | resolved ✔︎ loads, and its SessionStart hook fires (as `sdk-cli`) under `claude --init-only`, which makes no model call. Stop still to be seen |
 | B3 an unattended `claude -p` run can be told apart | likely: hooks receive `CLAUDE_CODE_ENTRYPOINT`. Its values are documented for telemetry (`cli`, `sdk-cli`, `sdk-ts`, `sdk-py`, `claude-vscode`, `claude-desktop`, `remote`), but the variable is not (§E) |
 | B4 the Desktop app and VS Code run these hooks | documented, not observed |
 
