@@ -81,7 +81,7 @@ folder already belongs to another path, or the path is very long, a hash goes in
 
 | PR | Content | Advances | Done when |
 |---|---|---|---|
-| 1 | CI, checks, version 1 baseline tests | DC8 | each version 1 defect in DC2 to DC4 fails its test |
+| 1 | CI, checks, version 1 baseline tests | DC8 | each version 1 defect in DC2 to DC4 fails its test; the text checks catch 10 seeded bad lines |
 | 2 | `hook.js`, `SKILL.md` | DC1, DC2, DC4, DC5 | tests pass on three systems; reviewed |
 | 3 | `install-hook.js`, plugin files | DC3, DC6 | same |
 | 4 | Measurement, METHOD.md, README, CHANGELOG, 2.0.0 | DC1, DC7 | results in; release review with its second pass |

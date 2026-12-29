@@ -28,6 +28,6 @@ Every finding was checked against the quoted source or the reproduction. None wa
 | D-24 | Accepted. `--uninstall` removes the generated files |
 | D-26 | Accepted. Manual notes stay 90 days |
 | D-27, F-7 | Accepted. Section 7, worktrees |
-| D-28 | Accepted. Installer split from the hook; a claim list for DC9; seeded-line exercise dropped from this plan |
+| D-28 | Accepted. Installer split from the hook; a claim list for DC9; the seeded-line test stays, because the program standard asks for it |
 | F-3, F-17, F-19 to F-23 | Accepted. Audit and research corrected |
 | F-6, F-11, F-12, F-14, F-16, F-18 | Accepted. Research and plan corrected |
