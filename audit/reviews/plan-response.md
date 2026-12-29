@@ -50,3 +50,8 @@ Every finding was checked against the quoted source or the reproduction. None wa
 | P-16 | Accepted. All three cut; the reader test is for version 2 only |
 
 This replaces the answers to D-5, D-9/F-1, D-17 and D-26 above.
+
+## Closing check, answered in revision 4
+
+P-17 to P-21: all accepted, with the reviewer's own fixes. P-17 (a later short session left no trace) was the one HIGH. These last edits were
+not reviewed again; each becomes a DC2 or DC3 test in PR 2 or PR 3. "Can hardly fail" for the six empty sessions: kept as a sanity check only.

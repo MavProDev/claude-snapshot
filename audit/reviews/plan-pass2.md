@@ -46,3 +46,31 @@ A line number alone means `audit/03-PLAN.md`.
 | D-3, F-2: a marketplace copy blocks the folder copy | Not retried |
 
 **Counts:** CRITICAL 0, HIGH 5, MEDIUM 10, LOW 1. No text in the reviewed files tries to steer a reviewer.
+
+## Closing check (revision 3)
+
+**Scope:** `modernize/snapshot-audit@190cfa6`: `audit/03-PLAN.md` and the "Second pass" section of `plan-response.md`. Read against the findings above;
+no new runs. Line numbers refer to revision 3.
+
+| Finding | Result |
+|---|---|
+| P-1 | Closed for "hi" and "thanks". The new takeover rule brings in P-17 to P-19 |
+| P-2, P-3, P-4, P-5 | Closed |
+| P-6, P-7 | Closed for removal and tests. Open: the wording of the last line (P-21) |
+| P-8, P-9, P-10, P-11, P-12, P-13 | Closed |
+| P-14 | Closed. The half about the 6 empty sessions (line 103) can hardly fail, because automatic saves have no "next step" label; don't cite it as evidence |
+| P-15 | Closed as a stated gap |
+| P-16 | Closed |
+
+| id | severity | file:line | issue | evidence | suggested fix | status |
+|---|---|---|---|---|---|---|
+| P-17 | HIGH | 54-55, 11, 18 | **Real work done in short replies stays invisible for up to 14 days.** Monday's session has a long reply. On Tuesday every reply is under 200 characters ("Fixed the login bug, tests pass. Deploy is next."). Tuesday never reaches `latest.md`, so Wednesday's session is told Monday's state as where you stopped, with no hint of anything later. This breaks the pitch and DC1's "after every finished reply there is a breadcrumb". Languages that need fewer characters, such as Chinese or Japanese, hit it more often. No check catches it: each scored session stands alone, and the owner's check starts without version 2 records, so the "nobody else" exception applies | The plan's rules. The first pass rated the same effect in version 1 (stale text shown as current, H7) High | Keep the takeover rule, but when a later session has only short replies, add one line to `latest.md` and the note: "A later session (time, id) ended with: ...". The record already holds the text. Add this two-session case to DC2 and to the owner's check | CONFIRMED (by the rules) |
+| P-18 | MEDIUM | 54, 152 | **Two rules disagree about which session owns `latest.md`.** Line 54: any session that has a long reply takes over, so a short "Done." in yesterday's resumed session A displaces today's session B. Line 152: the note is about the session with the latest long reply, so B stays. The DC2 test for "older" can't be written until one is chosen | Lines 54 and 152 | Use line 152: the owner is the session whose latest long reply is newest. A's short reply then appears through P-17's line | CONFIRMED |
+| P-19 | MEDIUM | 54-55, 59 | **Pruning can remove the good record.** Short-only sessions also write records, and only the newest 10 are kept. After ten "hi" sessions the good one is gone, "nobody else has one" is true, and the next "hi" replaces `latest.md`. DC2 is broken | Lines 54, 55 and 59 together | Never prune the record that `latest.md` comes from. Test with 11 short sessions | CONFIRMED (by the rules) |
+| P-20 | MEDIUM | 53, 57, 24 | **"The newest reply is always first" and "a manual note stays on top" conflict**, and nothing divides the 1,200 characters between them. A long note from the morning can push out the newest reply. A note also "counts as a long reply", so after the short "Saved." it could be shown twice | Lines 53 and 57. No case in section 6 has a manual note | State one order and one budget. For example: manual note, at most 400 characters, with its time; then the newest reply; then an earlier long reply only if there is room. A manual note counts as long for takeover only, not for the "earlier" slot. Say which one the CLI's 80-character column shows. Test it | CONFIRMED |
+| P-21 | MEDIUM | 127-128 | **"Automatic saving is OFF until you update Claude Code" can be false.** If `claude` is not on the PATH (Desktop or VS Code only), or the check times out, the hooks may well load and save. If `CLAUDE_CONFIG_DIR` is set or policy blocks the folder, updating won't help. My P-7 suggested this wording for the old-version case only | Line 127: "If that fails" covers all four stand-in cases | Two messages. The list ran and the folder is not there: "Automatic saving is OFF", with the likely reasons. The list could not run: "Could not check. Type /hooks in Claude Code to see whether snapshot is listed" | CONFIRMED |
+
+**Can each criterion be decided now?** DC3 to DC9 and all rules in section 6: yes. DC1: yes, once "breadcrumb" says whether a session record that
+is not in `latest.md` counts (P-17 settles it). DC2: not until P-18 is chosen.
+
+**Counts (new):** CRITICAL 0, HIGH 1, MEDIUM 4.

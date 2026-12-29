@@ -8,14 +8,14 @@ Resumable record. A fresh session starts at "How to resume".
 |---|---|---|
 | 1 Audit | done 2026-12-29 | `audit/01-AUDIT.md`, `audit/evidence/repro-v1.sh` |
 | 2 Research | done 2026-12-29 | `audit/02-RESEARCH.md` |
-| 3 Plan | in review 2026-12-29 | `audit/03-PLAN.md`, `audit/reviews/plan-*.md` |
+| 3 Plan | revision 4 sent for the owner's approval 2026-12-29 | `audit/03-PLAN.md`, `audit/reviews/plan-*.md` |
 | 4 to 7 | not started; need the owner's approval of the plan | |
 
 ## Open PRs
 
 | Branch | Base | PR | CI | Review | Next step |
 |---|---|---|---|---|---|
-| `modernize/snapshot-audit` | `master` | #1 (draft) | none yet | running | after approval: retarget to `modernize/snapshot` and merge |
+| `modernize/snapshot-audit` | `master` | #1 (draft) | none yet | three reviews and a closing check done | after approval: retarget to `modernize/snapshot` and merge |
 
 ## Key facts
 
@@ -26,11 +26,14 @@ Resumable record. A fresh session starts at "How to resume".
 | The CLI downloads `SKILL.md`, `hook.js`, `install-hook.js`, then runs the last one | ClaudeSuite `cli/index.js` |
 | A folder in `~/.claude/skills/` with a manifest loads as a plugin with its hooks | docs, and `claude plugin list` in a scratch HOME with Claude Code 2.1.358 |
 | Session depth 3 of 8 | session info |
+| `claude --init-only` runs SessionStart hooks without a model call, and they see `CLAUDE_CODE_ENTRYPOINT=sdk-cli` unless it is preset to another surface | reviews F-16, P-4 |
+| Claude Code drops unknown keys such as `_source` when it rewrites `settings.json` | review D-1 |
+| A review agent costs about 200,000 to 250,000 tokens | three runs, 2026-12-29 |
 | The program prompt arrived in user events `c7d57591-2d52-41fe-8d26-f4aa1a14e2ce` (part 1) and `5675643a-69a0-4d19-9346-3cfcb48d71e9` (part 2) of the first Snapshot session | session events |
 
 ## Owner decisions
 
-None yet for this tool. See `03-PLAN.md` section 10.
+Waiting: snapshot-D1 to snapshot-D4, sent through the orchestrator 2026-12-29. See `03-PLAN.md` section 10.
 
 ## Environment and network
 
