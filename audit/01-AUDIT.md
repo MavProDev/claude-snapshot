@@ -2,7 +2,8 @@
 
 Audited commit: `9619da0` (`master`, 2026-04-29). ClaudeSuite surface: `5f33cc6`. Every tracked file was read in full
 (9 files, 713 lines). "Reproduced" means the current code was run in a scratch HOME on 2026-12-29 (Node 22, Linux).
-C1, H5, M1 and M7 need an outside fact; their sources are in `02-RESEARCH.md`.
+Six are in `evidence/repro-v1.sh`; the others were run by hand and most were repeated by a
+reviewer (`reviews/plan-facts.md`). C1, H5, M1 and M7 need an outside fact; their sources are in `02-RESEARCH.md`.
 
 ## 1. Verdict
 
@@ -35,7 +36,7 @@ C1, H5, M1 and M7 need an outside fact; their sources are in `02-RESEARCH.md`.
 | Transcript reading | `hook.js:50-116` | Rewrite | undocumented format is the main source; one odd line loses everything |
 | Write and rotate | `hook.js:215-236` | Rewrite | not atomic, same-second overwrite, endless archive |
 | Manual mode | `hook.js:238-271`, `SKILL.md:34-74` | Rewrite | writes an empty breadcrumb |
-| Installer | `install-hook.js` | Rewrite | C2, H3 |
+| Installer | `install-hook.js` | Rewrite | C2, H3, H8 |
 | SKILL.md | 112 lines, 4,064 bytes, about 1,000 tokens | Simplify | mostly describes the hook |
 | Tests | 2 files | Rewrite | cover the happy path only |
 
@@ -60,45 +61,52 @@ C1, H5, M1 and M7 need an outside fact; their sources are in `02-RESEARCH.md`.
 | H5 | `hook.js:50-116` | Every useful field comes from a transcript format that its owner calls internal | sourced (R2) |
 | H6 | `hook.js:178` | The resume line puts the folder in double quotes, so a folder name containing `$(...)` runs when pasted | reproduced the line; not executed |
 
+| H7 | `hook.js:63-71`, `:142-148` | Any recap in the transcript beats the newest reply, however old, so the text can be hours stale | reproduced (review F-3) |
+| H8 | `install-hook.js:55-62`, `:71` | The installer finds its entries by a private `_source` key. Claude Code drops that key when it rewrites the file (seen after `claude plugin marketplace add`). Uninstall then reports success and leaves both hooks; reinstalling duplicates them. Was M10 | reproduced (review D-1) |
+| H9 | `hook.js:28-36` | Different projects can share one folder: `a/b` and `a-b`, or two non-Latin names of equal length. The second overwrites the first | reproduced (review F-9) |
+
 ### Medium
 
 | ID | Where | What is wrong | Status |
 |---|---|---|---|
 | M1 | `hook.js:105-116` | "Active TODOs" reads TodoWrite only, which current default sessions no longer have | sourced (R3) |
 | M2 | `hook.js:40` | No time limit on git. A slow repository can use up the hook's time | by reading |
-| M3 | `hook.js:55` | Reads the whole transcript: 300 MB took 1.3 s here | reproduced |
+| M3 | `hook.js:55` | Reads the whole transcript: 300 MB took 1.3 s here, and past about 512 MB nothing is saved | reproduced (review F-19) |
 | M4 | `hook.js:230-234` | One-second file names: three sessions ending together left one file. Writes are not atomic | reproduced |
 | M5 | `hook.js:216` | A long folder path makes an over-long folder name, so nothing is saved | reproduced |
 | M6 | `hook.js:14-15`, `install-hook.js:9-11` | Ignores `CLAUDE_CONFIG_DIR` | reproduced (no reference) |
 | M7 | `hook.js:243`, `SKILL.md:42` | Reads `CLAUDE_SESSION_ID` from the environment. The real variable is `CLAUDE_CODE_SESSION_ID` | reproduced; sourced (R4) |
 | M8 | `hook.js:149-153` | The two placeholder texts are swapped in effect: a missing transcript is called an "empty session" | reproduced |
 | M9 | `hook.js:242` | Uses the folder of the moment, so a `cd` during the session files the breadcrumb under another project | by reading |
-| M10 | `install-hook.js:55-62` | If Claude Code or the user drops the private `_source` key, reinstalling adds a duplicate and uninstall finds nothing | reproduced |
+| M10 | | Moved to H8 | |
 | M11 | `hook.js:178` | `&&` fails in Windows PowerShell 5.1 | known issue, program notes |
 | M12 | site `curlCommand` | No `-f`: a failed download is saved as the skill. Also chains `&&` | by reading |
+| M13 | `hook.js:148`, `:174` | Reply text is written as raw Markdown. A cut code fence swallows the headings after it, and a `cd ... claude --resume` block in a reply is what `claudesuite resume` prints | reproduced (review F-10) |
 
 ### Low
 
 | ID | Where | What is wrong |
 |---|---|---|
-| L1 | `hook.js:42-44`, `:127` | Trimming the output removes the first line's leading space; deleted and renamed files are not counted ("1 untracked" for 3 changes) (reproduced) |
+| L1 | `hook.js:42-44`, `:127` | Trimming the output removes the first line's leading space; staged deletions and renames are not counted ("1 untracked" for 3 changes) (reproduced) |
 | L2 | `test/negative.js` | Writes into the real home folder |
 | L3 | `SKILL.md:12-13` | Trigger phrases such as "where was I" start a save, not a look-up |
 | L4 | repo | No CI, version, changelog or tags |
 | L5 | `install-hook.js:19` | A `settings.json` with a byte-order mark is refused (safe, but unhelpful) (reproduced) |
+| L6 | `install-hook.js:40-41`; `hook.js:79` | An empty `"hooks": []` is reported as installed but saves nothing; uninstalling with no settings file creates one; the first text block of a message is used, not the last (reproduced, review F-20) |
 
 ## 5. Claims inventory
 
 | Claim | Where | Tag |
 |---|---|---|
 | Fires on terminal closed, process killed, `/clear`, session timeout | README:22, SKILL:24-25 | false for `/clear` (C1); a killed process can't run a hook; the rest needs a source |
+| Fires on `/compact` | SKILL:25 | false: PreCompact is wired for `auto` only |
 | Every session writes an `away_summary` when it dies | site tagline | false (R5) |
 | Parses the last 200 records | site step 3 | false since `3896f06` |
 | Runs on any Claude Code install | site feature | false: needs Node, which the native install does not bring (R6) |
 | Uninstall removes only this skill's entries | README:82 | false (C2) |
 | Preserves existing hooks | README:16, site | false in a shared group (C2) |
 | Manual `/snapshot` writes the same file, the same code path | README:24, site | false (C3) |
-| Idempotent | README:82 | true only while `_source` survives (M10) |
+| Idempotent | README:82 | true only while `_source` survives (H8) |
 | Zero npm dependencies; array arguments, no shell | README:79-80 | verified by code |
 | Never blocks session end | README:81, site | exit code yes; time is unbounded (M2, M3) |
 | Keeps the last 10, archives older | site | verified by code |
