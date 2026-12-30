@@ -35,14 +35,14 @@
 | First score: 15 against 8 | `a426854` |
 | Comparison with memory: 18 against 18 | `8f10333` |
 | Start note removed, files frozen again, scored again: the same result for every session | `9fcff9a` |
-| Fixes from the release review, frozen again, scored again: the same result for every session | `0933db6`; `SKILL.md` in the commit after it |
+| Fixes from the release review, frozen again, scored again: the same result for every session | `0933db6` and the two commits after it |
 
 The released files, by sha256 (`eval/frozen.json`; `test/frozen.test.js` fails if one changes):
 
 | File | sha256 |
 |---|---|
-| `SKILL.md` | `07737d27005a1577a731cc691b0c46ba0eefe11cb928a0c43a170c37ae635f87` |
-| `hook.js` | `1ba9600ec023001565f864da9e3529acdee3ed61597f05fe07052604ec0f5e84` |
+| `SKILL.md` | `cf6a8147894fbc05c3ef78d4521256b094c08d41ba707666535ea2444599a583` |
+| `hook.js` | `1fd615168ca8c980b866dab414f2dabe92bc92b90ccf48e5a29f811a980843ca` |
 | `install-hook.js` | `09aa43076aca41027c40750bdd80eec01a290a614e49e10a1fe841582258bfc2` |
 
 Version 1 is the last commit before this work, `9619da0`; its scripts are in `test/v1/`.

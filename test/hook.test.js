@@ -668,9 +668,14 @@ test("RC-1: a new session's note never goes to a folder above, and a page from a
   assert.match(seen, /ABOVE/);
   const file = path.join(place.root, "n.md");
   fs.writeFileSync(file, "Next: only for notes");
-  run(place, HOOK, { cwd: notes, args: ["--manual", "--file", file], env: { ...PERSON, CLAUDE_CODE_SESSION_ID: "new" } });
+  const save = () => run(place, HOOK, { cwd: notes, args: ["--manual", "--file", file], env: { ...PERSON, CLAUDE_CODE_SESSION_ID: "new" } }).stdout;
+  const said = save();
+  assert.ok(said.includes(`Saved for: ${notes}\nA folder above it has its own page: ${place.project}. If the note belongs there, save it again from that folder.`), said);
+  fs.writeFileSync(file, "Next: only for notes");
+  assert.doesNotMatch(save(), /folder above/, "said once, not at every save");
   assert.match(show(place, { cwd: notes }), /^---\nproject: notes\n[\s\S]*only for notes/);
   assert.doesNotMatch(show(place), /only for notes/);
+  assert.doesNotMatch(manual(place, "Next: x").stdout, /folder above/);
 });
 
 test("RC-1: a session saved in two folders belongs to the one it saved in last", (t) => {
@@ -701,4 +706,21 @@ test("RC-4: passwords that contain quotes, commas or an @ are hidden whole", () 
   }
   for (const text of ["https://medium.com/@someone/post@2", "f(password=None, user=1)", "Run `password=` first, then the rest"]) assert.equal(hook.hideSecrets(text), text);
   assert.equal(hook.hideSecrets("`TOKEN=abcd1234` and then the rest"), "`TOKEN=[hidden]` and then the rest");
+});
+
+test("RP-2, RP-3: one setting is hidden without its neighbours", () => {
+  assert.equal(hook.hideSecrets('PASSWORD=" abcd1234"'), 'PASSWORD="[hidden]"');
+  for (const text of ["max_tokens=4096,temperature=0.2", "connect(password=None,user=1)"]) assert.equal(hook.hideSecrets(text), text);
+  assert.equal(hook.hideSecrets("password=None,api_key=abcd1234"), "password=None,api_key=[hidden]");
+  assert.equal(hook.hideSecrets("Server=x;Pwd=abcd1234;Database=y"), "Server=x;Pwd=[hidden];Database=y");
+});
+
+test("RP-5: a folder above with nothing to show doesn't hide the one above that", (t) => {
+  const place = makeHome(t);
+  const middle = path.join(place.project, "x");
+  const low = path.join(middle, "y");
+  fs.mkdirSync(low, { recursive: true });
+  stop(place, "top", LONG("TOP"));
+  stop(place, "timer", LONG("SCHEDULED"), { cwd: middle, extra: { session_crons: [{}] } });
+  assert.match(show(place, { cwd: low }), /TOP/);
 });

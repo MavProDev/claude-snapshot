@@ -34,10 +34,10 @@ const AUTHORIZATION = /(\bauthorization["'`]?\s*[:=]\s*["'`]?(?:basic|bearer|tok
 const BEARER = /\b(bearer\s+)(?=[^\s\d]{0,200}\d)[A-Za-z0-9._~+/=-]{16,}/gi;
 const URL_LOGIN = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}):\/\/([^\s@"'`<>]{1,200}(?:@[^\s/?#@"'`<>]{1,100}(?=@))*)@/gi;
 // A name such as DB_PASSWORD, then : or = or a table's |, with the quotes, stars and backslashes that Markdown and JSON put around them.
-// A quoted value ends at its own kind of quote. Right after "=", as in a settings file, a value ends at the next space.
+// A quoted value ends at its own kind of quote. Right after "=", as in a settings file, a value ends at the next space or the next setting.
 const NAMED = new RegExp("((password|passwd|passphrase|pwd|secret|token(?!iz)|api[_-]?key|access[_-]?key|private[_-]?key|account[_-]?key)[\\w.-]{0,40}"
-  + "[\"'`*\\\\ \\t]{0,6}(?:=>|:=|[:=|])[*\\\\ \\t]{0,6})(?:([\"'`])(?!\\s)((?:(?!\\3)[^\\n]){1,300}(?=\\3)|[^\"'`\\n]{1,300})"
-  + "|(?<==)((?:[^\\s\"'`|<>]|[\"'](?=\\w)){1,300})|([^\\s\"'`|*,;<>]{1,300}))", "gi");
+  + "[\"'`*\\\\ \\t]{0,6}(?:=>|:=|[:=|])[*\\\\ \\t]{0,6})(?:([\"'`])(?!(?<=`)\\s)((?:(?!\\3)[^\\n]){1,300}(?=\\3)|[^\"'`\\n]{1,300})"
+  + "|(?<==)((?:[^\\s\"'`|<>,;]|[,;](?![\\w.-]{1,40}=)|[\"'](?=\\w)){1,300})|([^\\s\"'`|*,;<>]{1,300}))", "gi");
 const HARMLESS = /^(?:null|undefined|none|true|false|required|optional|string|number|empty|missing|yes|no)$/i;
 
 function looksSecret(name, value, quoted) {
@@ -410,16 +410,18 @@ function pageOf(project, session) {
   try { return fs.readFileSync(file, "utf8"); } catch { return null; }
 }
 
+const folderName = (folder) => oneLine(clean(folder), 1000);
+
 function show() {
   const session = currentSession();
   const project = currentProject(session);
   const page = pageOf(project, session);
   if (page) return page;
-  const above = projectAbove(project);
-  const pageAbove = above && pageOf(above, session);
-  if (!pageAbove) return "No snapshot for this folder yet.";
-  const name = (folder) => oneLine(clean(folder), 1000);
-  return `${name(project)} has no page of its own. This is the page of a folder above it, ${name(above)}:\n\n${pageAbove}`;
+  for (let above = projectAbove(project); above; above = projectAbove(above)) {
+    const pageAbove = pageOf(above, session);
+    if (pageAbove) return `${folderName(project)} has no page of its own. This is the page of a folder above it, ${folderName(above)}:\n\n${pageAbove}`;
+  }
+  return "No snapshot for this folder yet.";
 }
 
 async function manualMain() {
@@ -432,10 +434,15 @@ async function manualMain() {
   const known = currentSession();
   const session = known || `manual-${now.replace(/\D/g, "")}`;
   const note = shorten(text, FULL);
-  const latest = await save(currentProject(known), process.cwd(), session, "manual", { manual: { text: note, time: now } });
+  const project = currentProject(known);
+  const isNew = !fs.existsSync(path.join(folderFor(project), "latest.md"));
+  const latest = await save(project, process.cwd(), session, "manual", { manual: { text: note, time: now } });
   // Only a temporary file is removed, and only if all of it was kept: it might be a document of the user's.
   if (note === text && comparable(file).startsWith(comparable(os.tmpdir()) + path.sep)) fs.rmSync(file, { force: true });
-  return `Snapshot saved: ${latest}${known ? `\nResume: claude --resume ${session}` : ""}`;
+  // Claude's shell may have been in a subfolder. That can't be known here, so the user is told instead.
+  const above = isNew && projectAbove(project);
+  const place = above ? `\nSaved for: ${folderName(project)}\nA folder above it has its own page: ${folderName(above)}. If the note belongs there, save it again from that folder.` : "";
+  return `Snapshot saved: ${latest}${place}${known ? `\nResume: claude --resume ${session}` : ""}`;
 }
 
 async function say(work) {

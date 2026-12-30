@@ -31,7 +31,7 @@ Two jobs: **look up** where the user was, or **save** where they are now. Pick b
    Done: what is finished
    Next: the next step, or the question waiting for an answer
    ```
-2. Run this with that file's full path. Give the file a plain name without spaces or quotes:
+2. Run this from the folder where the session started, with that file's full path. Give the file a plain name without spaces or quotes:
    ```
    node "${CLAUDE_SKILL_DIR}/hook.js" --manual --file "<path of the note>"
    ```
