@@ -1,7 +1,7 @@
 # 03 — Plan: Snapshot 2.0
 
 Status: revision 5. Three reviews, a closing check and the orchestrator's independent check are answered in `audit/reviews/plan-response.md`.
-Waiting for the owner's approval. Verdict: MODERNIZE, as a small rebuild.
+Approved by the owner on 2026-12-30 (section 10). Verdict: MODERNIZE, as a small rebuild.
 
 ## 1. Goal
 
@@ -190,10 +190,13 @@ screen, changes to the CLI.
 - Going back to version 1 is documented, not automated.
 - The documents carry their quotes inline; `audit/evidence/` holds only two scripts.
 
-**Owner decisions (answered)**: none yet.
+**Owner decisions (answered)**
 
-**Still open**
-- D1: approve this plan.
-- D2: new sessions get a pointer note by default; the saved text only with `CLAUDE_SNAPSHOT=full`.
-- D3: npx route only; the marketplace later.
-- D4: about 1 million tokens and the owner's 5-minute Windows check.
+Owner, 2026-12-30, on snapshot-D1 to D4 (revision 5 at `20c0b95`), relayed by the orchestrator: "Yes".
+- D1: plan revision 5 approved. Four small PRs. The merge into `master` comes back as its own decision.
+- D2: new sessions get a pointer note by default, never saved reply text; the text only with `CLAUDE_SNAPSHOT=full`.
+- D3: npx route only for 2.0; the marketplace is a follow-up.
+- D4: about 1 million tokens (0.5 tests, 0.5 reviews), stop and ask at 1.2 million, no paid API calls. The owner's 5-minute Windows check comes
+  before the release, with exact PowerShell 5.1 steps.
+
+**Still open**: nothing for the build.

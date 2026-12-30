@@ -8,8 +8,9 @@ Resumable record. A fresh session starts at "How to resume".
 |---|---|---|
 | 1 Audit | done 2026-12-29 | `audit/01-AUDIT.md`, `audit/evidence/repro-v1.sh` |
 | 2 Research | done 2026-12-29 | `audit/02-RESEARCH.md` |
-| 3 Plan | revision 5 after the orchestrator's check, waiting for the owner's approval 2026-12-29 | `audit/03-PLAN.md`, `audit/reviews/plan-*.md` |
-| 4 to 7 | not started; need the owner's approval of the plan | |
+| 3 Plan | revision 5 approved by the owner 2026-12-30 | `audit/03-PLAN.md`, `audit/reviews/plan-*.md` |
+| 4 Build | started 2026-12-30 | integration branch `modernize/snapshot` |
+| 5 to 7 | not started | |
 
 ## Open PRs
 
@@ -33,7 +34,7 @@ Resumable record. A fresh session starts at "How to resume".
 
 ## Owner decisions
 
-Waiting: snapshot-D1 to snapshot-D4, sent through the orchestrator 2026-12-29. See `03-PLAN.md` section 10.
+2026-12-30, relayed: "Yes" to snapshot-D1 to D4. Exact scope in `03-PLAN.md` section 10.
 
 ## Environment and network
 
