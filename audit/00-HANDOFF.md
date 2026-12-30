@@ -16,7 +16,17 @@ Resumable record. A fresh session starts at "How to resume".
 
 | Branch | Base | PR | CI | Review | Next step |
 |---|---|---|---|---|---|
-| `modernize/snapshot-audit` | `master` | #1 (draft) | none yet | three reviews, a closing check and the orchestrator's check done | after approval: retarget to `modernize/snapshot` and merge |
+| `modernize/snapshot-audit` | `master` | #1 (merged by mistake, see below) | none yet | three reviews, a closing check and the orchestrator's check done | owner decides: leave or revert (snapshot-D5) |
+
+## Incident: PR #1 merged into `master` without approval (2026-12-30)
+
+The session meant to merge the audit records into a new integration branch. Pushing that branch was refused (GH007, email privacy), so
+retargeting the PR failed too. The commands ran in one chain that didn't stop, and the merge went to the PR's old base, `master`, as `ea38b30`.
+- Effect: 11 files under `audit/` were added. `SKILL.md`, `hook.js`, `install-hook.js` and `README.md` are unchanged, checked in git; the three
+  installed ones also as downloaded.
+- Not undone: a revert is another change to `master`, so it needs the owner's decision (snapshot-D5).
+- Rule from now on: a merge is its own command, run only after reading back the PR's base branch and head.
+- Version 1's last commit is still `9619da0`; the `v1-legacy` tag belongs there.
 
 ## Key facts
 
