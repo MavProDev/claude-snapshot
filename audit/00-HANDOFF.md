@@ -97,6 +97,14 @@ Subagent tokens since approval: 0.32 million for reviews, 0.34 million for tests
    hook in a real session); close the window; open a new session and ask "where was I?"; then one `claude -p` run from a plain terminal, which must
    change nothing. The release candidate must be installed from local files, because `master` still has version 1.
 
+**What the README and the site may say** (orchestrator, 2026-12-30; replaces the pitch in plan section 1)
+- Lead with: it saves by itself, which version 1 almost never did; `/snapshot` answers "where was I?"; one table of every project; version 1's defects
+  are fixed (overwriting a good page, uninstall deleting other tools' hooks, loosened settings permissions).
+- 15 of 18 against 8 of 18 may be claimed against version 1. Name the misses: steps buried in the middle of a very long reply.
+- About built-in memory, only: an imitation of auto memory tied with it on our 18 sessions. Say plainly that Claude Code's own memory may already
+  answer "where were we?" for many people.
+- Nothing may still promise that a new session knows where you stopped. Check README, the `SKILL.md` description and every site text.
+
 Known limits for the README: a turn that crashes or is stopped with Esc isn't recorded; redaction is best effort; not for cloud sessions, Cowork,
 claude.ai or Desktop WSL; Desktop and VS Code unverified; scripted runs started inside another session look like a person.
 
