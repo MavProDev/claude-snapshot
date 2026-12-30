@@ -72,9 +72,10 @@ test("DC1: the reply is on disk even if the hook is killed while git hangs", asy
   const child = spawn(process.execPath, [HOOK], { cwd: place.project, env: { ...process.env, ...PERSON, HOME: place.home, USERPROFILE: place.home, ...withPath(hangingGit(place)) } });
   child.stdin.end(JSON.stringify({ session_id: "k", cwd: place.project, hook_event_name: "Stop", last_assistant_message: LONG("SAVED FIRST") }));
   await firstPage(place);
-  // On Windows also what it started, or the stand-in would hold the folder open for half a minute.
-  if (WINDOWS) spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]); else child.kill("SIGKILL");
+  child.kill("SIGKILL");
   assert.match(onlyLatest(place), /SAVED FIRST/);
+  // Nobody is left to stop the stand-in, and on Windows it keeps the folder open until it ends.
+  if (WINDOWS) await new Promise((done) => setTimeout(done, 7000));
 });
 
 // A folder with a real program called git that hangs. On Windows it has to be an .exe, so the system's own compiler builds one.
@@ -89,7 +90,7 @@ function hangingGit(place) {
   // Like the git on the PATH there, it only starts the real program and waits for it. If that one is left running, the folder can't be
   // deleted afterwards and the test fails.
   fs.writeFileSync(source, `using System; using System.Diagnostics; class P { static void Main(string[] a) {
-    if (a.Length == 1 && a[0] == "real") { System.Threading.Thread.Sleep(30000); return; }
+    if (a.Length == 1 && a[0] == "real") { System.Threading.Thread.Sleep(6000); return; }
     var start = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "real"); start.UseShellExecute = false;
     Process.Start(start).WaitForExit(); } }`);
   const compiler = path.join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
