@@ -74,6 +74,8 @@ test("DC1: the reply is on disk even if the hook is killed while git hangs", asy
   await firstPage(place);
   child.kill("SIGKILL");
   assert.match(onlyLatest(place), /SAVED FIRST/);
+  // Nobody is left to stop the stand-in, and on Windows it keeps the folder open until it ends.
+  if (WINDOWS) await new Promise((done) => setTimeout(done, 7000));
 });
 
 // A folder with a real program called git that hangs. On Windows it has to be an .exe, so the system's own compiler builds one.
@@ -85,7 +87,12 @@ function hangingGit(place) {
     return bin;
   }
   const source = path.join(bin, "git.cs");
-  fs.writeFileSync(source, "class P { static void Main() { System.Threading.Thread.Sleep(30000); } }");
+  // Like the git on the PATH there, it only starts the real program and waits for it. If that one is left running, the folder can't be
+  // deleted afterwards and the test fails.
+  fs.writeFileSync(source, `using System; using System.Diagnostics; class P { static void Main(string[] a) {
+    if (a.Length == 1 && a[0] == "real") { System.Threading.Thread.Sleep(6000); return; }
+    var start = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "real"); start.UseShellExecute = false;
+    Process.Start(start).WaitForExit(); } }`);
   const compiler = path.join(process.env.SystemRoot, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
   const built = spawnSync(compiler, ["/nologo", `/out:${path.join(bin, "git.exe")}`, source], { encoding: "utf8" });
   assert.equal(built.status, 0, built.stdout + built.error);
