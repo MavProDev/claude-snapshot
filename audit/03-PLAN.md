@@ -202,4 +202,8 @@ Owner, 2026-12-30, on snapshot-D1 to D4 (revision 5 at `20c0b95`), relayed by th
 Owner, 2026-12-30, on snapshot-D5, relayed by the orchestrator: "Okay!"
 - D5: the audit records merged into `master` by mistake (`ea38b30`) stay there. No revert.
 
+**Outcome of the rule in section 6, step 3 (2026-12-30).** Built-in memory, as imitated, gave the next step in 18 of 18 projects, and so did Snapshot.
+The rule said: within 2, the note goes. So version 2.0 has no session-start note. This replaces D2 and every line above about the pointer note,
+`CLAUDE_SNAPSHOT=save` and `full`, the SessionStart hook, and step 4 (distraction test), which has nothing left to test.
+
 **Still open**: nothing for the build.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Snapshot: keeps a one-page "where I was" for every project.
 //
-// Claude Code runs this file after each reply (Stop) and when a session starts (SessionStart). /snapshot runs it with --manual or --show.
+// Claude Code runs this file after each reply (the Stop hook). /snapshot runs it with --manual or --show.
 // It uses only documented hook fields and never reads the conversation transcript, whose format can change at any time.
 // A save prints nothing and always exits 0, so it can't disturb a session.
 
@@ -14,13 +14,11 @@ const { spawn, spawnSync } = require("child_process");
 const ROOT = path.join(os.homedir(), ".claude", "snapshots");
 const LONG_REPLY = 200; // characters; shorter replies never replace a longer one
 const KEEP_SESSIONS = 10;
-const NOTE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const CLOCK_SLACK_MS = 5 * 60 * 1000;
 const GIT_BUDGET_MS = 500;
 const SUMMARY = { head: 450, tail: 680 }; // "where you were": the opening, and the end, where the open question usually is
 const FULL = { head: 3000, tail: 3000 };
 const RAW = { head: 20000, tail: 20000 }; // read before hiding secrets; far more than is kept, so a secret cut here is never shown
-const NOTE_LIMIT = 600; // characters of a manual note repeated to a new session
 
 // ---------- hiding secrets ----------
 
@@ -88,7 +86,7 @@ const oneLine = (text, limit) => {
 };
 
 // Saved text must not look like the headings and code blocks that the CLI searches for.
-const defuse = (text) => text.replace(/`{3,}|~{3,}/g, "'''").replace(/^(\s*)#/gm, "$1\\#").replace(/##/g, "#\\#");
+const defuse = (text) => text.replace(/`{3,}|~{3,}/g, "'''").replace(/^(\s*)#/gm, "$1\\#").replace(/#(?=#\s*Where you were)/gi, "#\\");
 
 // ---------- folders and files ----------
 
@@ -368,31 +366,13 @@ async function onStop(input, project) {
     count(input.session_crons) ? { scheduled: part } : { latest: part, ...(text.length >= LONG_REPLY && { long: part }) });
 }
 
-function onSessionStart(input, project, mode) {
-  if (input.source !== "startup" || mode === "save") return;
-  const folder = folderFor(project);
-  const chosen = choose(readRecords(folder, project));
-  if (!chosen || Date.now() - Date.parse(chosen.time) > NOTE_MAX_AGE_MS) return;
-  const { record, time, later } = chosen;
-  const facts = [
-    `Snapshot has a record of earlier work in this folder, which may be out of date. Session ${record.session}, ${time}${record.git ? `, branch ${record.git.branch}` : ""}.`,
-    `Its summary is saved in ${path.join(folder, "latest.md")} and can be read if the user asks where they left off.`,
-  ];
-  if (later && later.session !== record.session) facts.push(`A later session, ${later.session}, had only short replies.`);
-  if (record.manual) facts.push(`A note the user saved with /snapshot, ${record.manual.time}: "${oneLine(record.manual.text, NOTE_LIMIT)}"`);
-  if (mode === "full" && (record.long || record.latest)) facts.push(`Claude's last reply then: "${shorten((record.long || record.latest).text, SUMMARY)}"`);
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: facts.join("\n") } }));
-}
-
 async function hookMain() {
-  const mode = process.env.CLAUDE_SNAPSHOT;
   // Scripts that run Claude Code would otherwise fill up a person's snapshots. The variable isn't documented, so anything unknown counts as a person.
-  if (mode === "off" || /^sdk-/.test(process.env.CLAUDE_CODE_ENTRYPOINT || "")) return;
+  if (process.env.CLAUDE_SNAPSHOT === "off" || /^sdk-/.test(process.env.CLAUDE_CODE_ENTRYPOINT || "")) return;
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   if (!input || typeof input.cwd !== "string") return;
-  const project = process.env.CLAUDE_PROJECT_DIR || input.cwd;
-  if (input.hook_event_name === "Stop") await onStop(input, project);
-  if (input.hook_event_name === "SessionStart") onSessionStart(input, project, mode);
+  // Version 1 also ran this for SessionEnd and PreCompact. Those entries may still be there, and do nothing.
+  if (input.hook_event_name === "Stop") await onStop(input, process.env.CLAUDE_PROJECT_DIR || input.cwd);
 }
 
 // /snapshot runs in Claude's shell, which may have moved to a subfolder. The project is worked out here and never passed in the command,

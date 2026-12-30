@@ -44,5 +44,4 @@ installed. Run: npx claudesuite install snapshot".
 ## Where things are
 
 - `~/.claude/snapshots/<project>/latest.md`: the page. `npx claudesuite snapshots` lists every project.
-- Setting `CLAUDE_SNAPSHOT`: `off` stops automatic saving, `save` saves without telling new sessions, `full` also gives new sessions the last
-  reply. Without it, a new session is only told that the page exists.
+- Setting `CLAUDE_SNAPSHOT` to `off` stops automatic saving. `/snapshot` still works.

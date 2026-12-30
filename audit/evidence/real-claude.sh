@@ -12,10 +12,3 @@ cp "$REPO/SKILL.md" "$REPO/hook.js" "$REPO/install-hook.js" "$S/"; in_home node 
 echo "version 1's entries after:  $(grep -c 'hook.js' "$T/home/.claude/settings.json" || true)"
 in_home claude plugin details snapshot@skills-dir | grep 'Hooks ('
 
-printf '{"hook_event_name":"Stop","session_id":"earlier-1","cwd":"%s","last_assistant_message":"%s"}' "$T/proj" "Next: write the migration. $(printf 'More about it. %.0s' 1 2 3 4 5 6 7 8 9 10 11 12 13 14)" \
-  | (cd "$T/proj" && env -i PATH="$PATH" HOME="$T/home" CLAUDE_CODE_ENTRYPOINT=cli node "$S/hook.js")
-note() { in_home env "$@" claude --debug-file "$T/log" --init-only >/dev/null 2>&1 || true
-  grep -c 'SessionStart:startup.*snapshot@skills-dir.*status 0' "$T/log" | sed 's/^/  hook runs in the log: /'
-  if grep -q 'Snapshot has a record' "$T/log"; then echo "  note given: yes"; else echo "  note given: no"; fi; rm -f "$T/log"; }
-echo "started like a person (VS Code):"; note CLAUDE_CODE_ENTRYPOINT=claude-vscode
-echo "started like a script:";           note X=1

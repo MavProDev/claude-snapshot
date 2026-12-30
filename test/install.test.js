@@ -54,8 +54,7 @@ test("a fresh install adds the plugin files and never creates settings.json", (t
   assert.match(result.stdout, /Snapshot is on/);
   const [manifest, hooks] = pluginFiles(place).map(readJson);
   assert.equal(manifest.name, "snapshot");
-  assert.deepEqual(Object.keys(hooks.hooks).sort(), ["SessionStart", "Stop"]);
-  assert.equal(hooks.hooks.SessionStart[0].matcher, "startup");
+  assert.deepEqual(Object.keys(hooks.hooks), ["Stop"]);
   assert.equal(fs.existsSync(place.settings), false);
   const before = pluginFiles(place).map((f) => fs.readFileSync(f, "utf8"));
   assert.equal(go(place).status, 0);
