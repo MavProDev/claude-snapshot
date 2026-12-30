@@ -18,7 +18,8 @@ for (const files of sizes.length ? sizes : [10, 1000, 20000]) {
     if (i < 100) fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(folder, `f${i}.txt`), `file ${i}\n`);
   }
-  for (const args of [["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "all"]]) {
+  // Without the last two settings, git tidies up in the background after the commit, and that disturbs both the timing and the clean-up.
+  for (const args of [["init", "-q"], ["config", "gc.auto", "0"], ["config", "maintenance.auto", "false"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "all"]]) {
     spawnSync("git", ["-C", project, ...args]);
   }
   fs.appendFileSync(path.join(project, "d0", "f0.txt"), "changed\n");
@@ -37,6 +38,6 @@ for (const files of sizes.length ? sizes : [10, 1000, 20000]) {
   const p95 = times[Math.ceil(RUNS * 0.95) - 1];
   console.log(`${files} files: median ${times[RUNS / 2].toFixed(0)} ms, 95th percentile ${p95.toFixed(0)} ms, git state ${/## Git state/.test(page) ? "saved" : "MISSING"}`);
   if (p95 > LIMIT_MS) failed = true;
-  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 process.exit(failed ? 1 : 0);

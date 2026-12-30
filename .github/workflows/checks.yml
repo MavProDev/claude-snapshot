@@ -30,4 +30,21 @@ jobs:
       # bash expands the file pattern on every system; Node 18 can't.
       - run: node --test test/*.test.js
         shell: bash
+
+  # On its own, so that it neither slows the tests down nor is slowed down by them.
+  speed:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
       - run: node test/speed.js
