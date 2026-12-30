@@ -16,37 +16,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: npm install -g @anthropic-ai/claude-code@2.1.358
-      - name: version 1 first
-        run: |
-          $dir = "$HOME\.claude\skills\snapshot"
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          Copy-Item test\v1\hook.js, test\v1\install-hook.js $dir
-          node "$dir\install-hook.js"
-          Select-String -Path "$HOME\.claude\settings.json" -Pattern "hook.js" | Measure-Object | Select-Object Count
-      - name: upgrade, as the owner will
-        run: |
-          $PSVersionTable.PSVersion.ToString()
-          $sha = "02ec16e"
-          $dir = "$HOME\.claude\skills\snapshot"
-          $web = "https://raw.githubusercontent.com/MavProDev/claude-snapshot/$sha"
-          New-Item -ItemType Directory -Force $dir | Out-Null
-          Invoke-WebRequest -UseBasicParsing "$web/SKILL.md" -OutFile "$dir\SKILL.md"
-          Invoke-WebRequest -UseBasicParsing "$web/hook.js" -OutFile "$dir\hook.js"
-          Invoke-WebRequest -UseBasicParsing "$web/install-hook.js" -OutFile "$dir\install-hook.js"
-          (Get-FileHash "$dir\hook.js").Hash.ToLower()
-          node "$dir\install-hook.js"
-          "settings.json now:"
-          Get-Content "$HOME\.claude\settings.json"
-          claude plugin list
-      - name: save, list, look up
+      - name: what arrives on stdin
         run: |
           $env:CLAUDE_CODE_ENTRYPOINT = "cli"
           $json = @{ hook_event_name = "Stop"; session_id = "win-1"; cwd = "$PWD"; last_assistant_message = ("Next: try it on Windows. " * 12) } | ConvertTo-Json -Compress
-          $json | node "$HOME\.claude\skills\snapshot\hook.js"
-          Get-ChildItem "$HOME\.claude\snapshots" -Recurse -Filter latest.md | Select-Object LastWriteTime, FullName | Format-List
-          node "$HOME\.claude\skills\snapshot\hook.js" --show
-      - name: uninstall, as in the README
-        run: |
-          node "$HOME/.claude/skills/snapshot/install-hook.js" --uninstall
-          claude plugin list
+          "first bytes through a PowerShell pipe:"
+          $json | node -e "console.log(require('fs').readFileSync(0).subarray(0, 8).toString('hex'))"
+          "OutputEncoding: $($OutputEncoding.WebName), preamble $($OutputEncoding.GetPreamble().Length); console: $([Console]::InputEncoding.WebName), preamble $([Console]::InputEncoding.GetPreamble().Length)"
+          $json | node hook.js
+          "pages after the pipe: $((Get-ChildItem "$HOME\.claude\snapshots" -Recurse -Filter latest.md -ErrorAction SilentlyContinue | Measure-Object).Count)"
+          [IO.File]::WriteAllText("$PWD\in.json", $json)
+          cmd /c "node hook.js < in.json"
+          "pages after the same text without the pipe: $((Get-ChildItem "$HOME\.claude\snapshots" -Recurse -Filter latest.md -ErrorAction SilentlyContinue | Measure-Object).Count)"
+          node hook.js --show
+          Set-Content note.md "Next: a note from PowerShell"
+          node hook.js --manual --file note.md
