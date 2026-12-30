@@ -30,3 +30,4 @@ jobs:
       # bash expands the file pattern on every system; Node 18 can't.
       - run: node --test test/*.test.js
         shell: bash
+      - run: node test/speed.js

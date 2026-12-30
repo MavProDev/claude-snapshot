@@ -13,19 +13,20 @@ const SPEC_KEYS = ["name", "description", "license", "compatibility", "metadata"
 const STALE = [
   ["model name", /\b(opus|sonnet|haiku|fable|mythos|gpt-?\d|gemini)\b|\bclaude-[a-z]*-?\d/i],
   ["version number", /\bv?\d+\.\d+\.\d+\b/],
-  ["price", /\$\d+(\.\d\d)?(?=[\s,.;)]|$)/], // not "$1-" in code
+  ["price", /\$\d/],
   ["percentage", /\b\d+(\.\d+)?\s?%/],
   ["dated claim", /\b(as of|since|until|currently|latest version)\s+(\w+\s+)?20\d\d\b/i],
   ["vulnerability id", /\bCVE-\d{4}-\d+/i],
   ["unprovable claim", /\b(any claude code install|every surface|costs? nothing|never fails|100 ?percent)\b/i],
 ];
 
-function staleFacts(text) {
+// In code, $1 is part of a text replacement and not a price.
+function staleFacts(text, { code = false } = {}) {
   const lines = text.split(/\r?\n/);
   const found = [];
   lines.forEach((line, i) => {
     if (/check-ok: \S/.test(line) || /check-ok: \S/.test(lines[i - 1] || "")) return;
-    for (const [what, pattern] of STALE) if (pattern.test(line)) found.push(`line ${i + 1}: ${what}: ${line.trim().slice(0, 80)}`);
+    for (const [what, pattern] of STALE) if (!(code && what === "price") && pattern.test(line)) found.push(`line ${i + 1}: ${what}: ${line.trim().slice(0, 80)}`);
   });
   return found;
 }
@@ -61,7 +62,7 @@ function checkRepository(root = ROOT) {
   for (const name of INSTALLED) if (!exists(name)) problems.push(`${name}: missing, but the installer downloads it`);
   for (const name of TEXTS.filter(exists)) {
     const text = fs.readFileSync(path.join(root, name), "utf8");
-    const own = [...staleFacts(text), ...(name === "SKILL.md" ? skillFormat(text) : []), ...(name.endsWith(".md") ? brokenLinks(text, exists) : [])];
+    const own = [...staleFacts(text, { code: name.endsWith(".js") }), ...(name === "SKILL.md" ? skillFormat(text) : []), ...(name.endsWith(".md") ? brokenLinks(text, exists) : [])];
     problems.push(...own.map((problem) => `${name}: ${problem}`));
   }
   return problems;
