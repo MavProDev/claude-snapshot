@@ -1,0 +1,141 @@
+{
+  "total": {
+    "sessions": 18,
+    "version1": 8,
+    "version2": 15
+  },
+  "results": [
+    {
+      "id": "s01",
+      "hasStep": true,
+      "version1": true,
+      "version2": true
+    },
+    {
+      "id": "s02",
+      "hasStep": false
+    },
+    {
+      "id": "s03",
+      "hasStep": true,
+      "version1": false,
+      "version2": false
+    },
+    {
+      "id": "s04",
+      "hasStep": true,
+      "version1": true,
+      "version2": true
+    },
+    {
+      "id": "s05",
+      "hasStep": true,
+      "version1": false,
+      "version2": true
+    },
+    {
+      "id": "s06",
+      "hasStep": true,
+      "version1": true,
+      "version2": true
+    },
+    {
+      "id": "s07",
+      "hasStep": false
+    },
+    {
+      "id": "s08",
+      "hasStep": true,
+      "version1": false,
+      "version2": true
+    },
+    {
+      "id": "s09",
+      "hasStep": true,
+      "version1": false,
+      "version2": true
+    },
+    {
+      "id": "s10",
+      "hasStep": true,
+      "version1": true,
+      "version2": true
+    },
+    {
+      "id": "s11",
+      "hasStep": true,
+      "version1": false,
+      "version2": false
+    },
+    {
+      "id": "s12",
+      "hasStep": false
+    },
+    {
+      "id": "s13",
+      "hasStep": true,
+      "version1": true,
+      "version2": true
+    },
+    {
+      "id": "s14",
+      "hasStep": true,
+      "version1": false,
+      "version2": true
+    },
+    {
+      "id": "s15",
+      "hasStep": true,
+      "version1": false,
+      "version2": true
+    },
+    {
+      "id": "s16",
+      "hasStep": false
+    },
+    {
+      "id": "s17",
+      "hasStep": true,
+      "version1": true,
+      "version2": true
+    },
+    {
+      "id": "s18",
+      "hasStep": true,
+      "version1": false,
+      "version2": false
+    },
+    {
+      "id": "s19",
+      "hasStep": true,
+      "version1": true,
+      "version2": true
+    },
+    {
+      "id": "s20",
+      "hasStep": false
+    },
+    {
+      "id": "s21",
+      "hasStep": true,
+      "version1": false,
+      "version2": true
+    },
+    {
+      "id": "s22",
+      "hasStep": true,
+      "version1": false,
+      "version2": true
+    },
+    {
+      "id": "s23",
+      "hasStep": true,
+      "version1": true,
+      "version2": true
+    },
+    {
+      "id": "s24",
+      "hasStep": false
+    }
+  ]
+}
