@@ -9,7 +9,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { execFileSync } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 
 const ROOT = path.join(os.homedir(), ".claude", "snapshots");
 const LONG_REPLY = 200; // characters; shorter replies never replace a longer one
@@ -212,24 +212,44 @@ function choose(records) {
 
 // ---------- git ----------
 
-function readGit(cwd) {
+// Runs a program and gives back what it printed, or null if it failed or took longer than allowed.
+function runWithin(ms, program, args) {
+  return new Promise((done) => {
+    const child = spawn(program, args, { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    const chunks = [];
+    const timer = setTimeout(() => {
+      // On Windows, git is a small starter for the real program. Stopping only the starter would leave the real one running.
+      if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
+      child.kill("SIGKILL");
+      child.stdout.destroy();
+      child.unref();
+      done(null);
+    }, ms);
+    child.stdout.on("data", (chunk) => chunks.push(chunk));
+    child.on("error", () => { clearTimeout(timer); done(null); });
+    child.on("close", (code) => { clearTimeout(timer); done(code === 0 ? Buffer.concat(chunks).toString("utf8") : null); });
+  });
+}
+
+async function readGit(cwd) {
   const deadline = Date.now() + GIT_BUDGET_MS;
   // No locks, so that the user's own git commands aren't disturbed. No fsmonitor: git would start that program, or leave its own
   // watcher running, which on Windows keeps the project folder from being moved or deleted.
-  const git = (...args) => execFileSync("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", cwd, ...args], {
-    encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true, killSignal: "SIGKILL",
-    timeout: Math.max(1, deadline - Date.now()), maxBuffer: 16 * 1024 * 1024,
-  });
+  const git = async (...args) => {
+    const left = deadline - Date.now();
+    const text = left > 0 ? await runWithin(left, "git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", cwd, ...args]) : null;
+    return text && text.split("\n").filter(Boolean);
+  };
   const tidy = (line, limit) => oneLine(clean(line), limit);
-  try {
-    const [head, ...changes] = git("status", "--porcelain=v1", "--branch").split("\n").filter(Boolean);
-    const branch = head.includes("(no branch)") ? "DETACHED" : head.replace(/^## (No commits yet on )?/, "").replace(/\.\.\..*$/, "");
-    const state = { branch: tidy(branch, 100), changed: changes.length, files: changes.slice(0, 20).map((line) => tidy(line, 200)), commits: [] };
-    try {
-      state.commits = git("log", "-5", "--format=%h %s", "--no-color", "--no-show-signature").split("\n").filter(Boolean).map((line) => tidy(line, 200));
-    } catch { /* no commits yet */ }
-    return state;
-  } catch { return null; } // not a repository, no git, or too slow
+  const status = await git("status", "--porcelain=v1", "--branch");
+  if (!status || !status.length) return null; // not a repository, no git, or too slow
+  const [head, ...changes] = status;
+  const branch = head.includes("(no branch)") ? "DETACHED" : head.replace(/^## (No commits yet on )?/, "").replace(/\.\.\..*$/, "");
+  const commits = await git("log", "-5", "--format=%h %s", "--no-color", "--no-show-signature") || []; // none yet, or no time left
+  return {
+    branch: tidy(branch, 100), changed: changes.length,
+    files: changes.slice(0, 20).map((line) => tidy(line, 200)), commits: commits.map((line) => tidy(line, 200)),
+  };
 }
 
 // ---------- the page ----------
@@ -322,7 +342,7 @@ function updateRecord(folder, project, session, change) {
   writePrivately(path.join(folder, "sessions", name), JSON.stringify({ ...record, project }));
 }
 
-function save(project, cwd, session, event, parts) {
+async function save(project, cwd, session, event, parts) {
   const folder = folderFor(project, { take: true });
   makePrivate(folder);
   if (parts.scheduled) { // kept for the record; the page, its git state and its session stay as they are
@@ -331,20 +351,20 @@ function save(project, cwd, session, event, parts) {
     // The words go first: git can be slow, and the window may be closing. The old git state goes too, so it can't pass for the current one.
     updateRecord(folder, project, session, { ...parts, event, git: null });
     writeLatest(folder, project);
-    const git = readGit(cwd);
+    const git = await readGit(cwd);
     if (git) { updateRecord(folder, project, session, { git }); writeLatest(folder, project); }
   }
   prune(folder, project);
   return path.join(folder, "latest.md");
 }
 
-function onStop(input, project) {
+async function onStop(input, project) {
   const text = typeof input.last_assistant_message === "string" ? clean(input.last_assistant_message) : "";
   if (!text || !validSession(input.session_id)) return;
   const count = (list) => (Array.isArray(list) ? list.length : 0);
   const part = { text: shorten(text, FULL), time: new Date().toISOString(), background: count(input.background_tasks) };
   // With wake-ups scheduled, a reply may come from the schedule and not from a person. It is kept, but never takes over.
-  save(project, input.cwd, input.session_id, "Stop",
+  await save(project, input.cwd, input.session_id, "Stop",
     count(input.session_crons) ? { scheduled: part } : { latest: part, ...(text.length >= LONG_REPLY && { long: part }) });
 }
 
@@ -364,14 +384,14 @@ function onSessionStart(input, project, mode) {
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: facts.join("\n") } }));
 }
 
-function hookMain() {
+async function hookMain() {
   const mode = process.env.CLAUDE_SNAPSHOT;
   // Scripts that run Claude Code would otherwise fill up a person's snapshots. The variable isn't documented, so anything unknown counts as a person.
   if (mode === "off" || /^sdk-/.test(process.env.CLAUDE_CODE_ENTRYPOINT || "")) return;
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   if (!input || typeof input.cwd !== "string") return;
   const project = process.env.CLAUDE_PROJECT_DIR || input.cwd;
-  if (input.hook_event_name === "Stop") onStop(input, project);
+  if (input.hook_event_name === "Stop") await onStop(input, project);
   if (input.hook_event_name === "SessionStart") onSessionStart(input, project, mode);
 }
 
@@ -406,7 +426,7 @@ function show() {
   try { return fs.readFileSync(path.join(folder, "latest.md"), "utf8"); } catch { return "No snapshot for this folder yet."; }
 }
 
-function manualMain() {
+async function manualMain() {
   if (process.env.CLAUDE_CODE_REMOTE === "true") return "Not saved: this is a cloud session, and its files are deleted when it ends.";
   const file = process.argv[process.argv.indexOf("--file") + 1];
   if (!process.argv.includes("--file") || !file) return "Not saved: no note was given (--file).";
@@ -416,17 +436,17 @@ function manualMain() {
   const known = currentSession();
   const session = known || `manual-${now.replace(/\D/g, "")}`;
   const note = shorten(text, FULL);
-  const latest = save(currentProject(known), process.cwd(), session, "manual", { manual: { text: note, time: now } });
+  const latest = await save(currentProject(known), process.cwd(), session, "manual", { manual: { text: note, time: now } });
   // Only a temporary file is removed, and only if all of it was kept: it might be a document of the user's.
   if (note === text && comparable(file).startsWith(comparable(os.tmpdir()) + path.sep)) fs.rmSync(file, { force: true });
   return `Snapshot saved: ${latest}${known ? `\nResume: claude --resume ${session}` : ""}`;
 }
 
-function say(work) {
-  try { console.log(work()); } catch (error) { console.log(`Snapshot failed: ${error.message}`); process.exitCode = 1; }
+async function say(work) {
+  try { console.log(await work()); } catch (error) { console.log(`Snapshot failed: ${error.message}`); process.exitCode = 1; }
 }
 
 if (require.main !== module) module.exports = { hideSecrets, visible, shorten, resumeCommand, choose, writeLatest, SUMMARY }; // for the tests
 else if (process.argv.includes("--show")) say(show);
 else if (process.argv.includes("--manual")) say(manualMain);
-else try { hookMain(); } catch { /* a failed save must never disturb the session */ }
+else hookMain().catch(() => { /* a failed save must never disturb the session */ });
