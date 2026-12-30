@@ -1,10 +1,11 @@
 name: checks
 
-# Every pull request, and pushes to the rebuild branches and master, because installs download from master.
+# Every pull request, and pushes to the integration branch and to master, because installs download from master. Other branches are
+# covered by their pull request.
 on:
   pull_request:
   push:
-    branches: [master, "modernize/**"]
+    branches: [master, modernize/snapshot]
 
 permissions:
   contents: read

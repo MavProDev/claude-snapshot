@@ -16,7 +16,9 @@ Resumable record. A fresh session starts at "How to resume".
 
 | Branch | Base | PR | CI | Review | Next step |
 |---|---|---|---|---|---|
-| `modernize/snapshot-audit` | `master` | #1 (merged by mistake, see below) | none yet | three reviews, a closing check and the orchestrator's check done | owner decides: leave or revert (snapshot-D5) |
+| `modernize/snapshot-pr1-checks` | `modernize/snapshot` | #2 (draft) | see PR | tests only | merge when green |
+| `modernize/snapshot-pr2-hook` | PR 1's branch | #3 (draft) | see PR | `audit/reviews/pr2-hook.md` | fix findings |
+| `modernize/snapshot-audit` | `master` | #1 (merged by mistake, see below) | none yet | three reviews, a closing check and the orchestrator's check done | done; the branch can be deleted |
 
 ## Incident: PR #1 merged into `master` without approval (2026-12-30)
 
@@ -24,7 +26,8 @@ The session meant to merge the audit records into a new integration branch. Push
 retargeting the PR failed too. The commands ran in one chain that didn't stop, and the merge went to the PR's old base, `master`, as `ea38b30`.
 - Effect: 11 files under `audit/` were added. `SKILL.md`, `hook.js`, `install-hook.js` and `README.md` are unchanged, checked in git; the three
   installed ones also as downloaded.
-- Not undone: a revert is another change to `master`, so it needs the owner's decision (snapshot-D5).
+- Cause: dependent steps in one command that didn't stop at the first error. `set -e` has no effect in this session's shell tool.
+- Decision (snapshot-D5, 2026-12-30): the records stay on `master`. PR #1 has nothing left to merge.
 - Rule from now on: a merge is its own command, run only after reading back the PR's base branch and head.
 - Version 1's last commit is still `9619da0`; the `v1-legacy` tag belongs there.
 
@@ -48,8 +51,8 @@ retargeting the PR failed too. The commands ran in one chain that didn't stop, a
 
 ## Environment and network
 
-Node 22 and git are enough. `node test/smoke.js` and `node test/negative.js` are version 1's tests; run them with `HOME` and
-`USERPROFILE` set to a scratch folder. Commits: author MavProDev with the GitHub noreply address, no AI trailers.
+Node 18 or later and git are enough. `node --test test/*.test.js`, `node test/check.js`, `node test/speed.js`; they make their own
+throwaway home folders. Commits: author MavProDev with the GitHub noreply address, no AI trailers.
 All needed hosts are reachable; github.com issue pages are not.
 
 ## Owner actions
@@ -64,5 +67,5 @@ Written at the end.
 ## How to resume
 
 > You are the Snapshot session (3 of 7). Recover the program prompt from the two events listed under Key facts. Then:
-> `git fetch origin modernize/snapshot-audit` and `git checkout modernize/snapshot-audit`. Read `audit/00-HANDOFF.md`, `03-PLAN.md`, then
+> `git fetch origin` and `git checkout modernize/snapshot`. Read `audit/00-HANDOFF.md`, `03-PLAN.md`, then
 > `audit/reviews/`. Next step: the first row of the phase table that isn't done.
