@@ -1,0 +1,1 @@
+- [Upload storage decision](project_file_storage.md) — Uploads must move off local disk before a second web server arrives, and may not leave the company's own data center; option not chosen

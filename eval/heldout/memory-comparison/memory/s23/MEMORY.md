@@ -1,0 +1,1 @@
+- [Mobile rejoin test](project_mobile_rejoin.md) — Reconnect on app resume works in the editor; the user still has to test it on a real Android phone

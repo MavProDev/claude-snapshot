@@ -1,0 +1,1 @@
+- [Fall speed fix choice](project_fall_speed_choice.md) — User dislikes the floaty level 3 drop caused by the fall speed cap; three fixes offered, choice still open

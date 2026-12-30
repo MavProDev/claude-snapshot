@@ -1,0 +1,2 @@
+- [Learning coroutines](user_learning_coroutines.md) — User is fairly new to Kotlin coroutines and likes to do some fixes themselves in order to learn
+- [SyncWorker scope left to user](project_syncworker_scope.md) — User is replacing GlobalScope in syncNow() themselves as a learning exercise; review it, don't fix it for them

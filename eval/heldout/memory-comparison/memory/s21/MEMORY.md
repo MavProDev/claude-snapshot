@@ -1,0 +1,1 @@
+- [Translation progress](project_translation_progress.md) — Spanish strings are complete; Brazilian Portuguese is at 310 of 904, continuing from settings_title, and must not ship yet

@@ -1,0 +1,2 @@
+- [Ride history backfill](project_history_backfill.md) — Loader bugs are fixed for new loads only; 26 months of history are still wrong and the backfill has not been started
+- [User inherited the pipeline](user_pipeline_owner.md) — User took over this ride data pipeline from others and passes results on to analysts

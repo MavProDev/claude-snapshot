@@ -1,0 +1,1 @@
+- [Staging Redis move](project_staging_redis_move.md) — Moving staging Redis to managed without copying data; nothing applied, waiting for the user to say the QA run is over

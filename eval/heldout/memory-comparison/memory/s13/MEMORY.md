@@ -1,0 +1,2 @@
+- [User background](user_language_and_level.md) — User writes in simple, non-native English and runs a mail script for about 300 school parents; keep explanations simple
+- [Resending corrections](project_resend_corrections.md) — Open question whether to add a --resend option or always change the subject when sending a correction

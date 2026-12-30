@@ -1,0 +1,1 @@
+- [CI still builds old image](project_ci_dockerfile.md) — The slim Dockerfile is done, but CI still builds Dockerfile.ci, so the registry keeps getting the 2.3 GB image

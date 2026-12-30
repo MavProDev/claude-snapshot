@@ -1,0 +1,1 @@
+- [iOS CI signing blocked](project_ios_signing_blocked.md) — iOS CI builds fail on an expired ad hoc profile until the account holder issues an App Manager API key
