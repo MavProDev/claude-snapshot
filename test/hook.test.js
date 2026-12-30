@@ -71,8 +71,7 @@ test("DC1: the reply is on disk even if the hook is killed while git hangs", asy
   const place = makeHome(t);
   const child = spawn(process.execPath, [HOOK], { cwd: place.project, env: { ...process.env, ...PERSON, HOME: place.home, USERPROFILE: place.home, ...withPath(hangingGit(place)) } });
   child.stdin.end(JSON.stringify({ session_id: "k", cwd: place.project, hook_event_name: "Stop", last_assistant_message: LONG("SAVED FIRST") }));
-  const deadline = Date.now() + 5000;
-  while (latestFiles(place).length === 0 && Date.now() < deadline) await new Promise((done) => setTimeout(done, 10));
+  await firstPage(place);
   child.kill("SIGKILL");
   assert.match(onlyLatest(place), /SAVED FIRST/);
 });
@@ -91,6 +90,13 @@ function hangingGit(place) {
   const built = spawnSync(compiler, ["/nologo", `/out:${path.join(bin, "git.exe")}`, source], { encoding: "utf8" });
   assert.equal(built.status, 0, built.stdout + built.error);
   return bin;
+}
+
+async function firstPage(place) {
+  for (const deadline = Date.now() + 5000; latestFiles(place).length === 0;) {
+    assert.ok(Date.now() < deadline, "nothing was saved within five seconds");
+    await new Promise((done) => setTimeout(done, 5));
+  }
 }
 
 // Windows may spell the variable Path, and two spellings would conflict.
@@ -485,7 +491,7 @@ test("R-8: a slow save of the same session doesn't bring the older reply back", 
   const slow = spawn(process.execPath, [HOOK], { cwd: place.project, env: { ...process.env, ...PERSON, HOME: place.home, USERPROFILE: place.home, ...withPath(hangingGit(place)) } });
   const closed = new Promise((done) => slow.on("close", done));
   slow.stdin.end(JSON.stringify({ session_id: "s", cwd: place.project, hook_event_name: "Stop", last_assistant_message: LONG("FIRST") }));
-  while (latestFiles(place).length === 0) await new Promise((done) => setTimeout(done, 5));
+  await firstPage(place);
   stop(place, "s", LONG("SECOND"));
   await closed;
   assert.match(onlyLatest(place), /## Where you were\nSECOND/);
@@ -607,7 +613,7 @@ test("R-17, R-18, R-19: odd names, a tricky short reply and a save without a ses
   assert.equal(hook.resumeCommand("C:\\w\\a b", "s", "win32"), "cd 'C:\\w\\a b'; claude --resume s");
   for (const quote of ["'", "\u2019", "\u2018"]) assert.equal(hook.resumeCommand(`C:\\it${quote}s`, "s", "win32"), "claude --resume s");
   stop(place, "s", LONG("REAL"));
-  stop(place, "s", "I wrote it under ## Where you were\nFAKE");
+  stop(place, "s", "FAKE. I wrote it under ## Where you were");
   assert.equal(onlyLatest(place).match(/## Where you were\s*\n([^\n]+)/)[1].slice(0, 4), "REAL");
   const file = path.join(place.root, "n.md");
   fs.writeFileSync(file, "Next: x");
@@ -638,4 +644,50 @@ test("R-20: a session in the top folder gets a folder of its own", { skip: WINDO
   const place = makeHome(t);
   stop(place, "r", LONG("x"), { cwd: "/" });
   assert.deepEqual(latestFiles(place), [path.join(place.snapshots, "root", "latest.md")]);
+});
+
+test("gaps found by breaking the code on purpose", async (t) => {
+  await t.test("hidden characters don't reach the page", (t2) => {
+    const place = makeHome(t2);
+    stop(place, "s", LONG("a\u{E0041}\u202Eb"));
+    assert.match(onlyLatest(place), /## Where you were\nab /);
+  });
+  await t.test("a folder that holds another project's version 1 page isn't taken over", (t2) => {
+    const place = makeHome(t2);
+    const folder = path.join(place.snapshots, place.project.replace(/^([A-Za-z]):/, "$1-").replace(/[^A-Za-z0-9_-]/g, "-"));
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, "latest.md"), "---\nproject: x\ncwd: /some/other/project\n---\n\n# Snapshot \u2014 x \u2014 Apr 25\nTHEIRS\n");
+    stop(place, "s", LONG("MINE"));
+    assert.match(fs.readFileSync(path.join(folder, "latest.md"), "utf8"), /THEIRS/);
+    assert.match(show(place), /MINE/);
+  });
+  await t.test("the ending is long enough to hold the question", (t2) => {
+    const place = makeHome(t2);
+    stop(place, "s", `BEGIN ${"middle ".repeat(500)} WHICH DATABASE? ${"Option details here. ".repeat(28)}`);
+    assert.match(onlyLatest(place).split("## Where you were\n")[1].slice(0, 1200), /WHICH DATABASE\?/);
+  });
+  await t.test("an older reply that arrives late doesn't replace a newer one", (t2) => {
+    const place = makeHome(t2);
+    stop(place, "s", LONG("x"));
+    const file = path.join(place.snapshots, records(place)[0]);
+    const record = JSON.parse(fs.readFileSync(file, "utf8"));
+    record.long = record.latest = { text: LONG("NEWER"), time: new Date(Date.now() + 60000).toISOString() };
+    fs.writeFileSync(file, JSON.stringify(record));
+    stop(place, "s", LONG("LATE"));
+    assert.match(onlyLatest(place), /NEWER/);
+    assert.doesNotMatch(onlyLatest(place), /LATE/);
+  });
+  await t.test("a project reached through a link is the same project", { skip: WINDOWS }, (t2) => {
+    const place = makeHome(t2);
+    const real = path.join(place.root, "x", "y");
+    fs.mkdirSync(real, { recursive: true });
+    fs.symlinkSync(real, path.join(place.root, "x-y"));
+    stop(place, "one", LONG("ONE"), { cwd: real });
+    stop(place, "two", LONG("TWO"), { cwd: path.join(place.root, "x-y") });
+    assert.equal(latestFiles(place).length, 1);
+  });
+  await t.test("a private key without its last line is hidden", () => {
+    const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC";
+    assert.ok(!hook.hideSecrets(`-----BEGIN ${"PRIVATE"} KEY-----\n${body}\n${body}\nand so on`).includes(body));
+  });
 });
