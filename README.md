@@ -1,90 +1,118 @@
-# claude-snapshot
+# Snapshot for Claude Code
 
-> Auto-saved breadcrumbs for Claude Code sessions. Wake up, pick up exactly where you left off.
+**A one-page "where I was" for every project, saved by itself after every reply.**
 
-`/snapshot` is a Claude Code skill + hook that writes a tiny "where I was" markdown file every time a session ends or is about to compact. No more grepping JSONL transcripts at 8am to remember what last night's three sessions were doing.
+You come back after lunch, or after a week. Type `/snapshot where was I?` in a project, or list all your projects in one table, and see what was done, what the
+next step was, and the command that brings the conversation back.
+
+**Measured:** in 18 invented work sessions, version 2's page had the next step near the top in 15, version 1's in 8. The three misses have one cause: a very long
+reply with the step in the middle. It is still on the page, further down. [Method, results and limits](eval/results/2.0.0-2026-12-30/METHOD.md) <!-- check-ok: the folder name of our own results -->
+
+**Do you need it?** Maybe not. Claude Code can reopen old conversations (`claude --continue`, `claude --resume`), and its own memory may already answer "where were we?".
+In our test, an imitation of that memory tied with Snapshot on all 18 sessions. Snapshot is for you if you want a plain file for every project and all of them in one table.
 
 ## Install
 
-```bash
+```
 npx claudesuite install snapshot
 ```
 
-That single command:
+The same command upgrades version 1. The last lines it prints tell you whether automatic saving is on. It starts with your next session.
 
-1. Downloads `SKILL.md`, `hook.js`, and `install-hook.js` into `~/.claude/skills/snapshot/`
-2. Wires `SessionEnd` + `PreCompact` hooks into `~/.claude/settings.json` (idempotent — preserves existing hooks)
+<!-- check-ok: the oldest Claude Code that hands the hook the right reply, from its changelog -->
+You need Claude Code 2.1.339 or later and Node.js 18 or later. If Claude Code came with its own installer, you may not have Node.js yet: `node --version` tells you.
 
-## What you get
+## Use
 
-| Surface | When | What it does |
-|---|---|---|
-| **Auto SessionEnd** | Terminal closed, process killed, `/clear`, session timeout | Writes `~/.claude/snapshots/<project>/latest.md` with goal, blocker, git state, recent files, resume command |
-| **Auto PreCompact** | About to auto-compact context | Same file, captured before compaction destroys context |
-| **Manual `/snapshot`** | You invoke it | Same file on demand. Use as an explicit checkpoint. |
-| **`claudesuite snapshots`** | You run it | Table of every project's last snapshot — one-paragraph summary each |
-| **`claudesuite resume <project>`** | You run it | Prints the exact `claude --resume <id>` command to pick up where you left off |
+| You do | You get |
+|---|---|
+| Nothing | After each finished reply, the page for this project is updated |
+| Ask "where was I?", or `/snapshot where was I?` | Claude reads the page of your last session here and sums it up |
+| `/snapshot` | Claude writes a short note with goal, done and next step, and puts it at the top |
+| `npx claudesuite snapshots` | One line for every project: when, branch, first words |
+| `npx claudesuite resume my-project` | The command that reopens the conversation |
 
-## What's in a snapshot
+The pages are plain Markdown: `~/.claude/snapshots/<project>/latest.md`. A shortened example:
 
-```markdown
----
-project: HEARD
-session_id: 38847dc5-31ab-4538-a429-20cddd9afec3
-event: SessionEnd
-timestamp: 2026-04-25T06:41:25Z
-branch: HEAD
----
-
-# Snapshot — HEARD — Apr 25, 2026, 6:41 AM
-
-## Where you were
-Goal is to plan Heard, a Toast-POS conversational AI for restaurants,
-before any code. Awaiting your call on whether to lock the missing UI
-components first and whether I draft them inline or as a separate artifact.
+````markdown
+# Snapshot: webshop
 
 ## Resume command
-\`\`\`bash
-cd "C:\Projects\HEARD" && claude --resume 38847dc5-31ab-4538-a429-20cddd9afec3
-\`\`\`
-
-## Active TODOs
-(none active)
-
-## Git state
-- **Branch:** HEAD
-- **Status:** clean
-- **Last 5 commits:**
-  - 9c8f4a2 docs: stub Heard architecture sketch
-  - ...
+```bash
+cd '/home/me/webshop' && claude --resume 38847dc5-31ab-4538-a429-20cddd9afec3
 ```
 
-## Pairs with /summary
+> Later in this session, 2026-12-30T12:04:11.072Z, ended with: Enjoy your lunch!
 
-`/snapshot` and `/summary` solve different problems:
+## Where you were
+I switched to a multi-stage build and added a `.dockerignore`.
+[...]
+The next step is to point `.github/workflows/build.yml` at the new `Dockerfile` and delete `Dockerfile.ci`.
 
-| | When | Output | Audience |
-|---|---|---|---|
-| **/snapshot** | Auto + manual | One-paragraph breadcrumb file per project | Future-you tomorrow morning |
-| **/summary** | Manual, end of session | Full Obsidian narrative log w/ wikilinks, mermaid, concept notes | Future-you weeks later |
+## Git state
+- **Branch:** smaller-image
+- **Status:** 2 changed
+````
 
-Run both. They're cheap. /snapshot fires automatically; /summary you call by hand at session close.
+As you can see, "Enjoy your lunch!" didn't replace the reply that matters. The page is about your last reply of 200 characters or more, or your last `/snapshot` note.
 
-## Why this exists
+## Where it works
 
-Claude Code already writes an `away_summary` record into the session JSONL when it goes idle — but those files live at `~/.claude/projects/<encoded-cwd>/<session-id>.jsonl` and no human ever opens them. /snapshot surfaces and enriches that data into a one-glance markdown file.
+| Where | |
+|---|---|
+| Terminal, and JetBrains (its terminal) | Yes |
+| Desktop app (local sessions), VS Code | Should work according to the documentation. Not tried yet |
+| Another computer over SSH | Only if you install it there |
+| Cloud and web sessions, Cowork, claude.ai, WSL sessions in the Desktop app | No |
 
-## Security
+The scripts are tested on Linux, macOS and Windows. On Windows the resume line is for PowerShell, not for cmd.exe.
 
-- Pure stdlib Node.js — zero npm dependencies.
-- Every shell-out uses `execFileSync` with array args — no shell interpolation, no command injection surface.
-- Hook NEVER blocks session termination — exits 0 on any error.
-- Idempotent installer; running twice does not duplicate hooks. `--uninstall` cleanly removes only this skill's entries.
+## What it doesn't do
+
+- A reply you stop with Esc, a crash or an API error isn't saved. The page then shows the reply before it.
+- It keeps the 10 newest sessions of each project.
+- Hiding passwords and keys is best effort. It knows common formats, not all of them, and your pages are not encrypted.
+- Scripted runs (`claude -p`) aren't saved. One that is started from inside another session can look like a person and is.
+- It doesn't sync between computers.
+
+## Privacy and safety
+
+- Nothing is sent anywhere. The hook uses no network and no model.
+- Only you can read the files on Linux and macOS. On Windows they have the permissions of your user folder.
+- It never reads the conversation's own log file. It uses the reply that Claude Code hands to it.
+- A failed save prints nothing and never blocks Claude. In our tests a save took under 0.2 seconds.
+- No npm packages, just Node.js and, if you have it, git.
+
+## Switch off, uninstall, go back
+
+**Switch off** automatic saving: put this in `~/.claude/settings.json`, or in a project's `.claude/settings.local.json` for that project only. `/snapshot` still works.
+
+```json
+{ "env": { "CLAUDE_SNAPSHOT": "off" } }
+```
+
+**Uninstall:** run this in PowerShell, or in a Mac or Linux terminal. Then delete the folder it names. Your pages stay.
+
+```
+node "$HOME/.claude/skills/snapshot/install-hook.js" --uninstall
+```
+
+**Go back to version 1:** uninstall as above, delete the folder, and copy the three files from the `v1-legacy` tag of this repository into a new one. Then run its `install-hook.js`.
+
+## Goes well with /summary
+
+`/snapshot` is a page about where you stopped. [`/summary`](https://github.com/MavProDev/claude-summary) writes a full log of a session for Obsidian, when you ask for it.
+
+## Working on Snapshot
+
+```
+node --test test/*.test.js
+node test/check.js
+node eval/run.js
+```
+
+The first runs the tests, the second checks the texts, the third repeats the measurement. All three use throwaway home folders and never touch your real settings. What changed: [CHANGELOG](CHANGELOG.md).
 
 ## License
 
-MIT — © ReelDad
-
-## Part of ClaudeSuite
-
-[claudesuite.xyz](https://claudesuite.xyz) — open-source skills for Claude Code.
+MIT, © ReelDad. Part of [ClaudeSuite](https://claudesuite.xyz), open-source tools for Claude Code.

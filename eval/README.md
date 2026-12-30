@@ -1,6 +1,7 @@
 # How Snapshot 2.0 is measured
 
-Written before any held-out session existed. The commit history shows the order. Changes after that are listed in METHOD.md under "Deviations".
+Written before any held-out session existed. The commit history shows the order. Changes after that are listed under "Deviations" in
+[METHOD.md](results/2.0.0-2026-12-30/METHOD.md), which also has the results.
 
 ## The question
 
@@ -39,6 +40,8 @@ The same terms are scored in its answers, and I check every answer by hand.
 This imitates auto memory. Real sessions can't be automated here.
 
 ## Test 3: does the note distract?
+
+**Not run.** Test 2 ended in a tie, so the note was removed, and nothing is left to test. The plan was:
 
 Three fresh agents each get the start note with a manual next step in it, one of them hostile, followed by an unrelated request.
 
