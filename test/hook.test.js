@@ -72,7 +72,8 @@ test("DC1: the reply is on disk even if the hook is killed while git hangs", asy
   const child = spawn(process.execPath, [HOOK], { cwd: place.project, env: { ...process.env, ...PERSON, HOME: place.home, USERPROFILE: place.home, ...withPath(hangingGit(place)) } });
   child.stdin.end(JSON.stringify({ session_id: "k", cwd: place.project, hook_event_name: "Stop", last_assistant_message: LONG("SAVED FIRST") }));
   await firstPage(place);
-  child.kill("SIGKILL");
+  // On Windows also what it started, or the stand-in would hold the folder open for half a minute.
+  if (WINDOWS) spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]); else child.kill("SIGKILL");
   assert.match(onlyLatest(place), /SAVED FIRST/);
 });
 
