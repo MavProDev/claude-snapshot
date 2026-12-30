@@ -13,7 +13,8 @@ Two jobs: **look up** where the user was, or **save** where they are now. Pick b
 
 ## Look up
 
-1. Run this. It prints the page for this project, leaving out the current session:
+1. Run this. It prints the page of the last session before this one. If there is none, it can print this session's own page or that of a
+   folder above, so say which one it is:
    ```
    node "${CLAUDE_SKILL_DIR}/hook.js" --show
    ```

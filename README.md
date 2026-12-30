@@ -5,8 +5,9 @@
 You come back after lunch, or after a week. Type `/snapshot where was I?` in a project, or list all your projects in one table, and see what was done, what the
 next step was, and the command that brings the conversation back.
 
-**Measured:** in 18 invented work sessions, version 2's page had the next step near the top in 15, version 1's in 8. The three misses have one cause: a very long
-reply with the step in the middle. It is still on the page, further down. [Method, results and limits](eval/results/2.0.0-2026-12-30/METHOD.md) <!-- check-ok: the folder name of our own results -->
+**Measured:** in 18 invented work sessions, version 2's page had the next step near the top in 15, version 1's in 8. (Version 1 could have reached 11 with
+Claude Code's session recaps, which our sessions didn't have.) The three misses have one cause: a very long reply with the step in the middle. It is still on
+the page, further down. [Method, results and limits](eval/results/2.0.0-2026-12-30/METHOD.md) <!-- check-ok: the folder name of our own results -->
 
 **Do you need it?** Maybe not. Claude Code can reopen old conversations (`claude --continue`, `claude --resume`), and its own memory may already answer "where were we?".
 In our test, an imitation of that memory tied with Snapshot on all 18 sessions. Snapshot is for you if you want a plain file for every project and all of them in one table.
@@ -27,7 +28,7 @@ You need Claude Code 2.1.339 or later and Node.js 18 or later. If Claude Code ca
 | You do | You get |
 |---|---|
 | Nothing | After each finished reply, the page for this project is updated |
-| Ask "where was I?", or `/snapshot where was I?` | Claude reads the page of your last session here and sums it up |
+| Ask "where was I?", or `/snapshot where was I?` | Claude reads the page of your last session here and sums it up. If only a folder above has one, it says so |
 | `/snapshot` | Claude writes a short note with goal, done and next step, and puts it at the top |
 | `npx claudesuite snapshots` | One line for every project: when, branch, first words |
 | `npx claudesuite resume my-project` | The command that reopens the conversation |
@@ -70,6 +71,9 @@ The scripts are tested on Linux, macOS and Windows. On Windows the resume line i
 ## What it doesn't do
 
 - A reply you stop with Esc, a crash or an API error isn't saved. The page then shows the reply before it.
+- While a session has scheduled wake-ups (for example a running `/loop`), its replies don't update the page, because a reply may come from the schedule and not from you.
+- It keeps up to 6,000 characters of a reply: the first and last 3,000.
+- The resume command works as long as Claude Code still has the conversation. It deletes old ones, by default after 30 days. The page stays.
 - It keeps the 10 newest sessions of each project.
 - Hiding passwords and keys is best effort. It knows common formats, not all of them, and your pages are not encrypted.
 - Scripted runs (`claude -p`) aren't saved. One that is started from inside another session can look like a person and is.
@@ -80,7 +84,7 @@ The scripts are tested on Linux, macOS and Windows. On Windows the resume line i
 - Nothing is sent anywhere. The hook uses no network and no model.
 - Only you can read the files on Linux and macOS. On Windows they have the permissions of your user folder.
 - It never reads the conversation's own log file. It uses the reply that Claude Code hands to it.
-- A failed save prints nothing and never blocks Claude. In our tests a save took under 0.2 seconds.
+- A failed save prints nothing and never blocks Claude. In our tests a save usually took under 0.3 seconds.
 - No npm packages, just Node.js and, if you have it, git.
 
 ## Switch off, uninstall, go back
@@ -111,7 +115,7 @@ node test/check.js
 node eval/run.js
 ```
 
-The first runs the tests, the second checks the texts, the third repeats the measurement. All three use throwaway home folders and never touch your real settings. What changed: [CHANGELOG](CHANGELOG.md).
+The first runs the tests, the second checks the texts, the third repeats the comparison with version 1 and rewrites its result files. All three use throwaway home folders and never touch your real settings. What changed: [CHANGELOG](CHANGELOG.md).
 
 ## License
 

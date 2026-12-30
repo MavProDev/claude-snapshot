@@ -26,7 +26,7 @@ A rebuild. Same name, same install command, same folder for your pages.
 <!-- check-ok: the oldest Claude Code that hands the hook the right reply, from its changelog -->
 - Needs Claude Code 2.1.339 or later, and Node.js 18 or later.
 
-**Removed before release:** a note that told each new session where you stopped. In our test an imitation of Claude Code's own memory did that job just as well
+**Removed before release:** a note that told each new session where you stopped. In our test an imitation of Claude Code's own memory answered "where were we?" as well as Snapshot's page
 <!-- check-ok: the folder name of our own results -->
 ([method and results](eval/results/2.0.0-2026-12-30/METHOD.md)).
 

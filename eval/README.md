@@ -24,6 +24,7 @@ The files are written after `hook.js`, `SKILL.md` and `install-hook.js` are froz
 `node eval/run.js` plays every session through both versions and scores them.
 - Version 2 gets a Stop event for each reply, as in real use.
 - Version 1 gets the whole session as a transcript and one SessionEnd event. In real use it would usually not have run at all, so this is generous.
+  (Added afterwards: the transcripts have no session recap, which version 1 would have preferred. See METHOD.md.)
 - Scored text: the first 1,200 characters under "Where you were". A session counts if all its terms are there. Capital letters and line breaks don't matter.
 
 **Pass:** version 2 has the step in at least 15 of 18. "Better than version 1" may be claimed only with a lead of 4 or more.

@@ -3,10 +3,10 @@ import subprocess,shutil,os,sys,tempfile
 from concurrent.futures import ThreadPoolExecutor
 import os
 SRC=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','..'))
-M=[("no re-check loop","round < 5","round < 1"),("note any length","oneLine(record.manual.text, NOTE_LIMIT)","record.manual.text"),
-("full uncut","shorten((record.long || record.latest).text, SUMMARY)","(record.long || record.latest).text"),("git not cleaned","oneLine(clean(line), limit)","oneLine(line, limit)"),
+M=[("no re-check loop","round < 5","round < 1"),("note saved above","?.project || process.cwd()","?.project || projectAbove(process.cwd()) || process.cwd()"),
+("page above not named","has no page of its own","is here"),("git not cleaned","oneLine(clean(line), limit)","oneLine(line, limit)"),
 ("invisible kept","hideSecrets(visible(shorten(text, RAW)))","hideSecrets(shorten(text, RAW))"),("prune reversed","lastTime(a) < lastTime(b) ? 1 : -1","lastTime(a) < lastTime(b) ? -1 : 1"),
-("v1 owner ignored","return line ? line[1] : null;","return null;"),("expires at once","14 * 24 * 60 * 60","1"),("short ending","tail: 680","tail: 40"),
+("v1 owner ignored","return line ? line[1] : null;","return null;"),("v1 page hidden","(chosen.substantial || !isVersion1Page(file))","true"),("any quote ends it",r"(?:(?!\\3)[^\\n]){1,300}(?=\\3)|",""),("short ending","tail: 680","tail: 40"),
 ("later not defused","ended with: ${defuse(oneLine(later.text, 200))}","ended with: ${oneLine(later.text, 200)}"),("locks",'"--no-optional-locks", ',''),
 ("fsmonitor on",'"-c", "core.fsmonitor=false", ',''),("PEM without end kept", r"|(?:(?:\s|\\[nr])+[A-Za-z0-9+/=]{16,})+", ""),("old git kept","event, git: null","event"),
 ("no time merge","record[key].time > value.time","false"),("foreign record used","record && sameFolder(record.project, project)","record"),("no claim","{ take: true }","{}"),

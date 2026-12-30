@@ -16,3 +16,8 @@
 | RC-4 | LOW | hook.js:35, 37-38 | **Some passwords in the common `NAME=value` and URL forms reach the disk whole or in part**, because the value is cut at a quote mark, comma, semicolon or `@`. If fewer than 4 characters come before the cut, nothing is hidden. The README does say that hiding is best effort. | Written to `latest.md`: `DB_PASSWORD="Ab'cdef1234"` and `PASSWORD=ab,cdef1234` unchanged; `postgres://u:p@ss1word@host/db` as `postgres://u:[hidden]@ss1word@host/db`. | Read a quoted value up to the same quote mark. After `=`, read an unquoted value up to the next space. In a URL, hide up to the last `@` before the host. | CONFIRMED |
 
 **No defect found in:** settings edits, backup, upgrade and uninstall on Linux; sessions saving at once (the newest reply won); file permissions; speed on hostile text (no pattern took over 0.15 seconds); fake resume blocks. Nothing is loaded into a new session by itself, no session-start code is left, and `SKILL.md` tells Claude not to follow instructions found in a page. Windows path handling was only read.
+
+## Answer (2026-12-30)
+
+All four fixed in `0933db6`, each with a test that failed before. RC-1: a new session's note is saved in its own folder; a look-up may still show the
+page of a folder above, and then names both folders.
