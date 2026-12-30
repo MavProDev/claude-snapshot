@@ -21,14 +21,14 @@ function installed(t, from = REPO) {
 }
 
 // behaviour: "answer" prints the file, "fail" exits 1, "hang" never returns, "absent" is not there at all.
-function claudeSays(place, list, behaviour = "answer") {
+function claudeSays(place, list, behaviour = "answer", version = "2.1.358 (Claude Code)") {
   fs.writeFileSync(place.answer, typeof list === "string" ? list : JSON.stringify(list));
   const file = path.join(place.bin, WINDOWS ? "claude.cmd" : "claude");
   fs.rmSync(file, { force: true });
   if (behaviour === "absent") return;
   const line = WINDOWS
-    ? { answer: `@type "${place.answer}"`, fail: "@exit /b 1", hang: "@%SystemRoot%\\System32\\ping.exe -n 40 127.0.0.1" }[behaviour]
-    : { answer: `/bin/cat "${place.answer}"`, fail: "exit 1", hang: "exec /bin/sleep 40" }[behaviour];
+    ? { answer: `@if "%1"=="--version" (echo ${version.replace(/[()]/g, "")}) else (type "${place.answer}")`, fail: `@if "%1"=="--version" (echo ${version.replace(/[()]/g, "")}) else (type "${place.answer}" & exit /b 1)`, hang: "@%SystemRoot%\\System32\\ping.exe -n 40 127.0.0.1" }[behaviour]
+    : { answer: `[ "$1" = --version ] && echo "${version}" || /bin/cat "${place.answer}"`, fail: `[ "$1" = --version ] && echo "${version}" && exit 0; /bin/cat "${place.answer}"; exit 1`, hang: "exec /bin/sleep 40" }[behaviour];
   fs.writeFileSync(file, WINDOWS ? `${line}\r\n` : `#!/bin/sh\n${line}\n`, { mode: 0o755 });
 }
 
@@ -137,9 +137,11 @@ test("DC3: a link stays a link, and private files stay private", { skip: WINDOWS
 test("DC3: an existing backup is never overwritten", (t) => {
   const place = installed(t);
   fs.writeFileSync(`${place.settings}.snapshot-v1.bak`, "FIRST");
-  writeSettings(place, { hooks: { SessionEnd: [{ hooks: [version1(place)] }] } });
-  go(place);
+  const text = writeSettings(place, { hooks: { SessionEnd: [{ hooks: [version1(place)] }] } });
+  const result = go(place);
   assert.deepEqual(readJson(place.settings), {});
+  assert.match(result.stdout, /Backup: .*\.snapshot-v1\.2\.bak/);
+  assert.equal(fs.readFileSync(`${place.settings}.snapshot-v1.2.bak`, "utf8"), text);
   assert.equal(fs.readFileSync(`${place.settings}.snapshot-v1.bak`, "utf8"), "FIRST");
 });
 
@@ -148,12 +150,14 @@ test("failure table: Claude Code doesn't load it, or can't be asked: settings un
   const text = writeSettings(place, { hooks: { SessionEnd: [{ matcher: "other", hooks: [version1(place)] }] } });
   const entry = { id: "snapshot@skills-dir", enabled: true, installPath: place.skill };
   const cases = [
-    [[], "answer", /did not load/], [[{ ...entry, enabled: false }], "answer", /plugin enable snapshot@skills-dir/],
-    [[{ ...entry, errors: ["broken"] }], "answer", /did not load/], [[{ ...entry, installPath: place.root }], "answer", /did not load/],
-    ["not json", "answer", /could not be asked/], [[], "fail", /could not be asked/], [[], "absent", /could not be asked/],
+    [[], "answer", /doesn't load plugins from the skills folder/], [[{ ...entry, enabled: false }], "answer", /plugin enable snapshot@skills-dir/],
+    [[{ ...entry, errors: ["name is already taken"] }], "answer", /Claude Code says: name is already taken/],
+    [[{ ...entry, installPath: place.root }], "answer", /loads another copy of Snapshot, from/],
+    [[entry], "answer", /2\.1\.338 is too old.*claude update/, "2.1.338"], [[entry], "answer", /too old/, "2.0.900"], [[entry], "answer", /too old/, "1.9.999"],
+    ["not json", "answer", /could not be asked/], [[entry], "fail", /could not be asked[\s\S]*claude update/], [[], "absent", /could not be asked/],
   ];
-  for (const [list, behaviour, expected] of cases) {
-    claudeSays(place, list, behaviour);
+  for (const [list, behaviour, expected, version] of cases) {
+    claudeSays(place, list, behaviour, version);
     const result = go(place);
     assert.equal(result.status, 0);
     assert.match(result.stdout, expected, JSON.stringify([list, behaviour]));
@@ -221,6 +225,7 @@ test("CLAUDE_CONFIG_DIR elsewhere: says that this folder won't be read", (t) => 
   assert.equal(result.status, 0);
   assert.match(result.stdout, /CLAUDE_CONFIG_DIR is set/);
   assert.match(result.stdout, /saving is OFF/);
+  assert.doesNotMatch(result.stdout, /Snapshot is on|Then run this again/);
 });
 
 const published = (place, ...args) => run(place, CLI, { args, env: environment(place, { NODE_OPTIONS: `--require "${path.join(__dirname, "cli", "fake-network.js").replace(/\\/g, "/")}"` }) });
@@ -250,4 +255,184 @@ test("DC6: the published CLI lists and resumes version 2's pages", (t) => {
   const resume = published(place, "resume", "proj").stdout;
   assert.match(resume, /cd .*claude --resume real-1/);
   assert.doesNotMatch(resume, /EVIL|fake/);
+});
+
+const { isVersion1, survivesRewriting, PLUGIN_FILES } = require("../install-hook.js");
+
+test("I-1, I-12: only version 1's own command counts", () => {
+  const is = (command, home = "/home/me", more = {}) => isVersion1({ type: "command", command, ...more }, home);
+  const file = "/home/me/.claude/skills/snapshot/hook.js";
+  for (const command of [`node "${file}"`, `node ${file}`, `node '${file}'`, `/usr/bin/node "${file}"`, 'node ~/.claude/skills/snapshot/hook.js', 'node "$HOME/.claude/skills/snapshot/hook.js"', ` node  "${file}" `]) assert.ok(is(command), command);
+  for (const command of ['node "C:\\Users\\me\\.claude\\skills\\snapshot\\hook.js"', '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\me\\.claude\\skills\\snapshot\\hook.js"', 'node.exe c:/users/ME/.claude/skills/snapshot/hook.js',
+    'node "/c/Users/me/.claude/skills/snapshot/hook.js"', 'node "%USERPROFILE%\\.claude\\skills\\snapshot\\hook.js"']) assert.ok(is(command, "C:\\Users\\me"), command);
+  for (const command of [`node ~/my-logger.js && node ${file}`, `node wrap.js ${file}`, `node "${file}" --manual`, `node ${file} 2>/dev/null`, `node ${file}; echo x`, 'node "/work/team/skills/snapshot/hook.js"',
+    'node "$CLAUDE_PROJECT_DIR/.claude/skills/snapshot/hook.js"', 'node "/home/other/.claude/skills/snapshot/hook.js"', `cat ${file}`, `mynode ${file}`, "node", ""]) assert.ok(!is(command), command);
+  assert.ok(!is(`node "${file}"`, "/home/me", { args: [] }));
+  for (const odd of [null, undefined, {}, { command: 5 }]) assert.ok(!isVersion1(odd));
+});
+
+test("I-1: a hook that only mentions the file is left alone, and the user is told", (t) => {
+  const place = installed(t);
+  const text = writeSettings(place, { hooks: { SessionEnd: [{ hooks: [{ type: "command", command: `node a.js && node ${place.skill}/hook.js` }] }] } });
+  assert.match(go(place).stdout, /also mentions snapshot\/hook\.js/);
+  assert.equal(fs.readFileSync(place.settings, "utf8"), text);
+});
+
+const faulty = (place, fault) => go(place, [], { FAULT: `${fault}|${fs.realpathSync(place.settings)}`, NODE_OPTIONS: `--require "${path.join(__dirname, "cli", "faults.js").replace(/\\/g, "/")}"` });
+const leftovers = (place) => fs.readdirSync(path.dirname(place.settings)).filter((n) => /tmp|bak/.test(n));
+
+test("I-2, I-11: a step that fails leaves the settings whole and no half backup", (t) => {
+  for (const [fault, backups] of [["backup", []], ["backup-rename", []], ["rename", ["settings.json.snapshot-v1.bak"]]]) {
+    const place = installed(t);
+    const text = writeSettings(place, { hooks: { SessionEnd: [{ hooks: [version1(place)] }] } });
+    const result = faulty(place, fault);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /Could not change .*no space left.*not changed/, fault);
+    assert.equal(fs.readFileSync(place.settings, "utf8"), text);
+    assert.deepEqual(leftovers(place), backups);
+    assert.match(go(place).stdout, /Removed version 1's hooks/);
+    assert.equal(fs.readFileSync(`${place.settings}.snapshot-v1.bak`, "utf8"), text);
+  }
+});
+
+test("I-11, I-15: settings are replaced in one step, and an edit in between is kept", (t) => {
+  const place = installed(t);
+  writeSettings(place, { hooks: { SessionEnd: [{ hooks: [version1(place)] }] } });
+  assert.match(faulty(place, "edit").stdout, /it changed while this ran/);
+  assert.equal(fs.readFileSync(place.settings, "utf8"), '{"userEdit":true}');
+  writeSettings(place, { hooks: { SessionEnd: [{ hooks: [version1(place)] }] } });
+  assert.match(faulty(place, "no-write-in-place").stdout, /Removed version 1's hooks/);
+});
+
+test("I-16: what a crash left behind is cleared", (t) => {
+  const place = installed(t);
+  writeSettings(place, { hooks: { SessionEnd: [{ hooks: [version1(place)] }] } });
+  for (const name of [".snapshot.tmp", ".snapshot-backup.tmp"]) fs.writeFileSync(place.settings + name, "half");
+  go(place);
+  assert.deepEqual(leftovers(place), ["settings.json.snapshot-v1.bak"]);
+});
+
+test("I-4, I-13: settings that rewriting would damage are left alone, byte for byte", (t) => {
+  const place = installed(t);
+  const entry = JSON.stringify({ hooks: [version1(place)] });
+  const cases = [
+    [Buffer.concat([Buffer.from('{"a":"caf'), Buffer.from([0xe9]), Buffer.from(`","hooks":{"SessionEnd":[${entry}]}}`)]), /Could not read/],
+    [Buffer.from(`{"a":12345678901234567890,"hooks":{"SessionEnd":[${entry}]}}`), /large numbers or repeated keys/],
+    [Buffer.from(`{"a":1,"a":2,"hooks":{"SessionEnd":[${entry}]}}`), /large numbers or repeated keys/],
+  ];
+  for (const [bytes, message] of cases) {
+    fs.writeFileSync(place.settings, bytes);
+    assert.match(go(place).stdout, message);
+    assert.ok(fs.readFileSync(place.settings).equals(bytes));
+  }
+  for (const text of ['{"a: 1":"b: 2","c":[1,-2.5,1e3,{"d":{}}],"e":"\\": 3"}', "{}"]) assert.equal(survivesRewriting(text, JSON.parse(text)), true, text);
+});
+
+test("I-14: hooks in an unexpected shape are left alone", (t) => {
+  const place = installed(t);
+  for (const hooks of [[[version1(place)]], { SessionEnd: version1(place), Stop: [null, 5, { hooks: "x" }] }, "text"]) {
+    const text = writeSettings(place, { hooks });
+    assert.equal(go(place).status, 0);
+    assert.equal(fs.readFileSync(place.settings, "utf8"), text);
+  }
+});
+
+test("I-17: settings the user made read-only stay as they are", { skip: WINDOWS || process.getuid?.() === 0 }, (t) => {
+  const place = installed(t);
+  const text = writeSettings(place, { hooks: { SessionEnd: [{ hooks: [version1(place)] }] } });
+  fs.chmodSync(place.settings, 0o444);
+  assert.match(go(place).stdout, /Could not change/);
+  assert.equal(fs.readFileSync(place.settings, "utf8"), text);
+});
+
+test("I-5, I-6: a copy that isn't installed changes nothing and says so", (t) => {
+  const place = installed(t);
+  go(place);
+  const copy = path.join(place.root, "clone");
+  fs.mkdirSync(copy);
+  for (const name of ["hook.js", "install-hook.js"]) fs.copyFileSync(path.join(REPO, name), path.join(copy, name));
+  for (const args of [[], ["--uninstall"]]) {
+    const result = run(place, path.join(copy, "install-hook.js"), { args, env: environment(place) });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /isn't installed. Nothing was changed/);
+  }
+  assert.deepEqual(fs.readdirSync(copy).sort(), ["hook.js", "install-hook.js"]);
+  assert.ok(pluginFiles(place).every((f) => fs.existsSync(f)));
+});
+
+test("I-7: linked folders count as the same folder, and both settings files are cleaned", { skip: WINDOWS }, (t) => {
+  const place = installed(t);
+  const linked = path.join(place.root, "config");
+  fs.mkdirSync(path.join(linked, "skills"), { recursive: true });
+  fs.symlinkSync(place.skill, path.join(linked, "skills", "snapshot"));
+  writeSettings(place, { hooks: { SessionEnd: [{ hooks: [version1(place)] }] } });
+  fs.copyFileSync(place.settings, path.join(linked, "settings.json"));
+  assert.match(go(place, [], { CLAUDE_CONFIG_DIR: linked }).stdout, /Snapshot is on/);
+  assert.deepEqual([readJson(place.settings), readJson(path.join(linked, "settings.json"))], [{}, {}]);
+});
+
+test("I-8: never says it is on while saving is switched off", (t) => {
+  const place = installed(t);
+  for (const [settings, reason] of [[{ disableAllHooks: true }, /disableAllHooks/], [{ env: { CLAUDE_SNAPSHOT: "off" } }, /CLAUDE_SNAPSHOT is set to off/]]) {
+    writeSettings(place, settings);
+    const { stdout } = go(place);
+    assert.match(stdout, reason);
+    assert.doesNotMatch(stdout, /Snapshot is on/);
+  }
+});
+
+test("I-10: refuses to run as root in somebody else's home", { skip: process.getuid?.() !== 0 }, (t) => {
+  const place = installed(t);
+  fs.chownSync(place.home, 65534, 65534);
+  const result = go(place);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /without sudo/);
+  assert.equal(pluginFiles(place).some((f) => fs.existsSync(f)), false);
+});
+
+test("I-11: the installed hooks.json really runs this hook", (t) => {
+  const place = installed(t);
+  go(place);
+  assert.deepEqual(readJson(pluginFiles(place)[1]), PLUGIN_FILES["hooks/hooks.json"]);
+  const { command, args, timeout } = readJson(pluginFiles(place)[1]).hooks.Stop[0].hooks[0];
+  assert.equal(command, "node");
+  assert.ok(timeout <= 5);
+  const input = { hook_event_name: "Stop", session_id: "e2e", cwd: place.project, last_assistant_message: "Saved through hooks.json" };
+  run(place, args[0].replace("${CLAUDE_PLUGIN_ROOT}", place.skill), { input, env: { CLAUDE_CODE_ENTRYPOINT: "cli" } });
+  assert.equal(fs.readdirSync(place.snapshots).length, 1);
+});
+
+test("I-18: a plugin file that can't be deleted is named, and the settings are cleaned anyway", { skip: WINDOWS || process.getuid?.() === 0 }, (t) => {
+  const place = installed(t);
+  go(place);
+  writeSettings(place, { hooks: { SessionEnd: [{ hooks: [version1(place)] }] } });
+  fs.chmodSync(path.join(place.skill, "hooks"), 0o555);
+  const { stdout } = go(place, ["--uninstall"]);
+  fs.chmodSync(path.join(place.skill, "hooks"), 0o755);
+  assert.match(stdout, /Could not delete .*hooks\.json/);
+  assert.doesNotMatch(stdout, /hooks are off/);
+  assert.deepEqual(readJson(place.settings), {});
+});
+
+test("a missing hook.js is an error the CLI can see", (t) => {
+  const place = installed(t);
+  fs.rmSync(path.join(place.skill, "hook.js"));
+  const result = go(place);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /hook\.js is missing/);
+});
+
+test("I-14: odd neighbours don't stop version 1's entry from being removed", (t) => {
+  const place = installed(t);
+  writeSettings(place, { hooks: { SessionEnd: [null, { hooks: [version1(place)] }], Stop: "text", Other: [5] } });
+  assert.match(go(place).stdout, /Removed version 1's hooks/);
+  assert.deepEqual(readJson(place.settings), { hooks: { SessionEnd: [null], Stop: "text", Other: [5] } });
+});
+
+test("claude is started from the home folder", { skip: WINDOWS }, (t) => {
+  const place = installed(t);
+  const file = path.join(place.bin, "claude");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("#!/bin/sh\n", `#!/bin/sh\npwd -P > "${place.root}/started-in"\n`));
+  go(place);
+  assert.equal(fs.readFileSync(path.join(place.root, "started-in"), "utf8").trim(), place.home);
 });
