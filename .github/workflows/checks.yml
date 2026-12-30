@@ -16,18 +16,21 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [18, 26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: node test/check.js
+      # The oldest version we support, then the newest long-term one. bash expands the file pattern on every system; Node 18 can't.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node }}
-      - run: node --version
-      - run: node test/check.js
-      # bash expands the file pattern on every system; Node 18 can't.
-      - run: node --test test/*.test.js
+          node-version: 18
+      - run: node --version && node --test test/*.test.js
+        shell: bash
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: node --version && node --test test/*.test.js
         shell: bash
