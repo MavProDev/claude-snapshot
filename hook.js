@@ -219,7 +219,7 @@ function runWithin(ms, program, args) {
     const chunks = [];
     const timer = setTimeout(() => {
       // On Windows, git is a small starter for the real program. Stopping only the starter would leave the real one running.
-      if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
+      if (process.platform === "win32") spawnSync(path.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe"), ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
       child.kill("SIGKILL");
       child.stdout.destroy();
       child.unref();
