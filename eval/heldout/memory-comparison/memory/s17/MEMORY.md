@@ -1,0 +1,1 @@
+- [Partner feed on hold](project_partner_feed.md) — Leave cron/send_partner_feed.php alone until the user has spoken to the partner by phone (planned for a Thursday)

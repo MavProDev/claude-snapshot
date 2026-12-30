@@ -1,0 +1,1 @@
+- [pytest migration](project_pytest_migration.md) — unittest to pytest migration on branch pytest-migration, 19 of 31 modules done; MailTestCase needs a session fixture next

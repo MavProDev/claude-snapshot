@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Snapshot: keeps a one-page "where I was" for every project.
 //
-// Claude Code runs this file after each reply (Stop) and when a session starts (SessionStart). /snapshot runs it with --manual or --show.
+// Claude Code runs this file after each reply (the Stop hook). /snapshot runs it with --manual or --show.
 // It uses only documented hook fields and never reads the conversation transcript, whose format can change at any time.
 // A save prints nothing and always exits 0, so it can't disturb a session.
 
@@ -14,13 +14,11 @@ const { spawn, spawnSync } = require("child_process");
 const ROOT = path.join(os.homedir(), ".claude", "snapshots");
 const LONG_REPLY = 200; // characters; shorter replies never replace a longer one
 const KEEP_SESSIONS = 10;
-const NOTE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const CLOCK_SLACK_MS = 5 * 60 * 1000;
 const GIT_BUDGET_MS = 500;
 const SUMMARY = { head: 450, tail: 680 }; // "where you were": the opening, and the end, where the open question usually is
 const FULL = { head: 3000, tail: 3000 };
 const RAW = { head: 20000, tail: 20000 }; // read before hiding secrets; far more than is kept, so a secret cut here is never shown
-const NOTE_LIMIT = 600; // characters of a manual note repeated to a new session
 
 // ---------- hiding secrets ----------
 
@@ -34,10 +32,12 @@ const KNOWN_KEYS = [
 const PRIVATE_KEY = /-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----(?:[\s\S]{0,6000}?-----END [A-Z ]{0,30}PRIVATE KEY-----|(?:(?:\s|\\[nr])+[A-Za-z0-9+/=]{16,})+)/g;
 const AUTHORIZATION = /(\bauthorization["'`]?\s*[:=]\s*["'`]?(?:basic|bearer|token)\s+|\s-u\s+["']?[^\s:"']{1,60}:|--(?:password|passwd|token|secret|api-?key)[= ]["']?)[^\s"'`]{4,}/gi;
 const BEARER = /\b(bearer\s+)(?=[^\s\d]{0,200}\d)[A-Za-z0-9._~+/=-]{16,}/gi;
-const URL_LOGIN = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}):\/\/([^\s@"'`<>]{1,200})@/gi;
+const URL_LOGIN = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}):\/\/([^\s@"'`<>]{1,200}(?:@[^\s/?#@"'`<>]{1,100}(?=@))*)@/gi;
 // A name such as DB_PASSWORD, then : or = or a table's |, with the quotes, stars and backslashes that Markdown and JSON put around them.
+// A quoted value ends at its own kind of quote. Right after "=", as in a settings file, a value ends at the next space or the next setting.
 const NAMED = new RegExp("((password|passwd|passphrase|pwd|secret|token(?!iz)|api[_-]?key|access[_-]?key|private[_-]?key|account[_-]?key)[\\w.-]{0,40}"
-  + "[\"'`*\\\\ \\t]{0,6}(?:=>|:=|[:=|])[*\\\\ \\t]{0,6})(?:([\"'`])([^\"'`\\n]{1,300})|([^\\s\"'`|*,;<>]{1,300}))", "gi");
+  + "[\"'`*\\\\ \\t]{0,6}(?:=>|:=|[:=|])[*\\\\ \\t]{0,6})(?:([\"'`])(?!(?<=`)\\s)((?:(?!\\3)[^\\n]){1,300}(?=\\3)|[^\"'`\\n]{1,300})"
+  + "|(?<==)((?:[^\\s\"'`|<>,;]|[,;](?![\\w.-]{1,40}=)|[\"'](?=\\w)){1,300})|([^\\s\"'`|*,;<>]{1,300}))", "gi");
 const HARMLESS = /^(?:null|undefined|none|true|false|required|optional|string|number|empty|missing|yes|no)$/i;
 
 function looksSecret(name, value, quoted) {
@@ -59,8 +59,8 @@ function hideSecrets(text) {
     if (colon >= 0) return `${scheme}://${login.slice(0, colon)}:[hidden]@`;
     return /^[a-z_-]{1,20}$/i.test(login) ? all : `${scheme}://[hidden]@`; // ssh://git@host is not a secret
   });
-  return out.replace(NAMED, (all, before, name, quote, inQuotes, bare) => {
-    const value = quote ? inQuotes : bare;
+  return out.replace(NAMED, (all, before, name, quote, inQuotes, setting, bare) => {
+    const value = quote ? inQuotes : (setting || bare).replace(/(?<=.)[,;]+$/, "");
     return looksSecret(name, value, Boolean(quote)) ? `${before}${quote || ""}[hidden]` : all;
   });
 }
@@ -88,7 +88,7 @@ const oneLine = (text, limit) => {
 };
 
 // Saved text must not look like the headings and code blocks that the CLI searches for.
-const defuse = (text) => text.replace(/`{3,}|~{3,}/g, "'''").replace(/^(\s*)#/gm, "$1\\#").replace(/##/g, "#\\#");
+const defuse = (text) => text.replace(/`{3,}|~{3,}/g, "'''").replace(/^(\s*)#/gm, "$1\\#").replace(/#(?=#\s*Where you were)/gi, "#\\");
 
 // ---------- folders and files ----------
 
@@ -322,10 +322,11 @@ function writeLatest(folder, project, { write = writePrivately } = {}) {
   }
 }
 
+const lastTime = (r) => [r.long, r.latest, r.manual, r.scheduled].map((part) => (part ? part.time : "")).sort().pop();
+
 function prune(folder, project) {
   const records = readRecords(folder, project);
   const chosen = choose(records);
-  const lastTime = (r) => [r.long, r.latest, r.manual, r.scheduled].map((part) => (part ? part.time : "")).sort().pop();
   const spare = records.filter((r) => r.session !== chosen?.record.session).sort((a, b) => (lastTime(a) < lastTime(b) ? 1 : -1));
   for (const record of spare.slice(KEEP_SESSIONS - 1)) fs.rmSync(path.join(folder, "sessions", `${record.session}.json`), { force: true });
 }
@@ -368,62 +369,59 @@ async function onStop(input, project) {
     count(input.session_crons) ? { scheduled: part } : { latest: part, ...(text.length >= LONG_REPLY && { long: part }) });
 }
 
-function onSessionStart(input, project, mode) {
-  if (input.source !== "startup" || mode === "save") return;
-  const folder = folderFor(project);
-  const chosen = choose(readRecords(folder, project));
-  if (!chosen || Date.now() - Date.parse(chosen.time) > NOTE_MAX_AGE_MS) return;
-  const { record, time, later } = chosen;
-  const facts = [
-    `Snapshot has a record of earlier work in this folder, which may be out of date. Session ${record.session}, ${time}${record.git ? `, branch ${record.git.branch}` : ""}.`,
-    `Its summary is saved in ${path.join(folder, "latest.md")} and can be read if the user asks where they left off.`,
-  ];
-  if (later && later.session !== record.session) facts.push(`A later session, ${later.session}, had only short replies.`);
-  if (record.manual) facts.push(`A note the user saved with /snapshot, ${record.manual.time}: "${oneLine(record.manual.text, NOTE_LIMIT)}"`);
-  if (mode === "full" && (record.long || record.latest)) facts.push(`Claude's last reply then: "${shorten((record.long || record.latest).text, SUMMARY)}"`);
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: facts.join("\n") } }));
-}
-
 async function hookMain() {
-  const mode = process.env.CLAUDE_SNAPSHOT;
   // Scripts that run Claude Code would otherwise fill up a person's snapshots. The variable isn't documented, so anything unknown counts as a person.
-  if (mode === "off" || /^sdk-/.test(process.env.CLAUDE_CODE_ENTRYPOINT || "")) return;
+  if (process.env.CLAUDE_SNAPSHOT === "off" || /^sdk-/.test(process.env.CLAUDE_CODE_ENTRYPOINT || "")) return;
   const input = JSON.parse(fs.readFileSync(0, "utf8"));
   if (!input || typeof input.cwd !== "string") return;
-  const project = process.env.CLAUDE_PROJECT_DIR || input.cwd;
-  if (input.hook_event_name === "Stop") await onStop(input, project);
-  if (input.hook_event_name === "SessionStart") onSessionStart(input, project, mode);
+  // Version 1 also ran this for SessionEnd and PreCompact. Those entries may still be there, and do nothing.
+  if (input.hook_event_name === "Stop") await onStop(input, process.env.CLAUDE_PROJECT_DIR || input.cwd);
 }
 
 // /snapshot runs in Claude's shell, which may have moved to a subfolder. The project is worked out here and never passed in the command,
-// so a folder name can't break the command or add to it.
+// so a folder name can't break the command or add to it. A session that saved before belongs where it saved last.
 function currentProject(session) {
-  if (session) {
-    let folders = [];
-    try { folders = fs.readdirSync(ROOT); } catch { /* nothing saved yet */ }
-    for (const name of folders) {
-      const record = readRecord(path.join(ROOT, name), `${session}.json`);
-      if (record) return record.project;
-    }
-  }
-  for (let folder = process.cwd(); ; folder = path.dirname(folder)) {
+  let folders = [];
+  try { folders = session ? fs.readdirSync(ROOT) : []; } catch { /* nothing saved yet */ }
+  const known = folders.map((name) => readRecord(path.join(ROOT, name), `${session}.json`)).filter(Boolean);
+  return known.sort((a, b) => (lastTime(a) < lastTime(b) ? 1 : -1))[0]?.project || process.cwd();
+}
+
+// The nearest folder above that has a page, up to the top of the git repository.
+function projectAbove(start) {
+  for (let folder = start; !fs.existsSync(path.join(folder, ".git")) && path.dirname(folder) !== folder;) {
+    folder = path.dirname(folder);
     if (sameFolder(ownerOf(folderFor(folder)) || "", folder)) return folder;
-    if (fs.existsSync(path.join(folder, ".git")) || path.dirname(folder) === folder) return process.cwd();
   }
+  return null;
 }
 
 const currentSession = () => (validSession(process.env.CLAUDE_CODE_SESSION_ID) ? process.env.CLAUDE_CODE_SESSION_ID : null);
 
 // Leaves out the session that asks: its own replies aren't what "where was I?" means.
-function show() {
-  const session = currentSession();
-  const project = currentProject(session);
+function pageOf(project, session) {
   const folder = folderFor(project);
+  const file = path.join(folder, "latest.md");
   const records = readRecords(folder, project);
   const others = records.filter((r) => r.session !== session && (r.long || r.manual));
   const from = others.length ? others : records;
-  if (from.length) return render(choose(from), from);
-  try { return fs.readFileSync(path.join(folder, "latest.md"), "utf8"); } catch { return "No snapshot for this folder yet."; }
+  const chosen = choose(from);
+  if (chosen && (chosen.substantial || !isVersion1Page(file))) return render(chosen, from);
+  try { return fs.readFileSync(file, "utf8"); } catch { return null; }
+}
+
+const folderName = (folder) => oneLine(clean(folder), 1000);
+
+function show() {
+  const session = currentSession();
+  const project = currentProject(session);
+  const page = pageOf(project, session);
+  if (page) return page;
+  for (let above = projectAbove(project); above; above = projectAbove(above)) {
+    const pageAbove = pageOf(above, session);
+    if (pageAbove) return `${folderName(project)} has no page of its own. This is the page of a folder above it, ${folderName(above)}:\n\n${pageAbove}`;
+  }
+  return "No snapshot for this folder yet.";
 }
 
 async function manualMain() {
@@ -436,10 +434,15 @@ async function manualMain() {
   const known = currentSession();
   const session = known || `manual-${now.replace(/\D/g, "")}`;
   const note = shorten(text, FULL);
-  const latest = await save(currentProject(known), process.cwd(), session, "manual", { manual: { text: note, time: now } });
+  const project = currentProject(known);
+  const isNew = !fs.existsSync(path.join(folderFor(project), "latest.md"));
+  const latest = await save(project, process.cwd(), session, "manual", { manual: { text: note, time: now } });
   // Only a temporary file is removed, and only if all of it was kept: it might be a document of the user's.
   if (note === text && comparable(file).startsWith(comparable(os.tmpdir()) + path.sep)) fs.rmSync(file, { force: true });
-  return `Snapshot saved: ${latest}${known ? `\nResume: claude --resume ${session}` : ""}`;
+  // Claude's shell may have been in a subfolder. That can't be known here, so the user is told instead.
+  const above = isNew && projectAbove(project);
+  const place = above ? `\nSaved for: ${folderName(project)}\nA folder above it has its own page: ${folderName(above)}. If the note belongs there, save it again from that folder.` : "";
+  return `Snapshot saved: ${latest}${place}${known ? `\nResume: claude --resume ${session}` : ""}`;
 }
 
 async function say(work) {

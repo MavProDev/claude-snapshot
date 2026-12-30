@@ -13,7 +13,8 @@ Two jobs: **look up** where the user was, or **save** where they are now. Pick b
 
 ## Look up
 
-1. Run this. It prints the page for this project, leaving out the current session:
+1. Run this. It prints the page of the last session before this one. If there is none, it can print this session's own page or that of a
+   folder above, so say which one it is:
    ```
    node "${CLAUDE_SKILL_DIR}/hook.js" --show
    ```
@@ -30,7 +31,7 @@ Two jobs: **look up** where the user was, or **save** where they are now. Pick b
    Done: what is finished
    Next: the next step, or the question waiting for an answer
    ```
-2. Run this with that file's full path. Give the file a plain name without spaces or quotes:
+2. Run this from the folder where the session started, with that file's full path. Give the file a plain name without spaces or quotes:
    ```
    node "${CLAUDE_SKILL_DIR}/hook.js" --manual --file "<path of the note>"
    ```
@@ -44,5 +45,4 @@ installed. Run: npx claudesuite install snapshot".
 ## Where things are
 
 - `~/.claude/snapshots/<project>/latest.md`: the page. `npx claudesuite snapshots` lists every project.
-- Setting `CLAUDE_SNAPSHOT`: `off` stops automatic saving, `save` saves without telling new sessions, `full` also gives new sessions the last
-  reply. Without it, a new session is only told that the page exists.
+- Setting `CLAUDE_SNAPSHOT` to `off` stops automatic saving. `/snapshot` still works.

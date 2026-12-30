@@ -29,7 +29,7 @@ const PLUGIN_FILES = {
     license: "MIT",
   },
   "hooks/hooks.json": {
-    hooks: { Stop: [{ hooks: [hook] }], SessionStart: [{ matcher: "startup", hooks: [hook] }] },
+    hooks: { Stop: [{ hooks: [hook] }] },
   },
 };
 

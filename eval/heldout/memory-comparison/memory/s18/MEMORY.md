@@ -1,0 +1,1 @@
+- [GIF test before pod limits](project_gif_replay_pod_limits.md) — Memory fix is done, but lowering pod limits should wait for a replay with large animated GIFs, which needs sample files
