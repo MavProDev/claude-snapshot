@@ -32,10 +32,12 @@ const KNOWN_KEYS = [
 const PRIVATE_KEY = /-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----(?:[\s\S]{0,6000}?-----END [A-Z ]{0,30}PRIVATE KEY-----|(?:(?:\s|\\[nr])+[A-Za-z0-9+/=]{16,})+)/g;
 const AUTHORIZATION = /(\bauthorization["'`]?\s*[:=]\s*["'`]?(?:basic|bearer|token)\s+|\s-u\s+["']?[^\s:"']{1,60}:|--(?:password|passwd|token|secret|api-?key)[= ]["']?)[^\s"'`]{4,}/gi;
 const BEARER = /\b(bearer\s+)(?=[^\s\d]{0,200}\d)[A-Za-z0-9._~+/=-]{16,}/gi;
-const URL_LOGIN = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}):\/\/([^\s@"'`<>]{1,200})@/gi;
+const URL_LOGIN = /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}):\/\/([^\s@"'`<>]{1,200}(?:@[^\s/?#@"'`<>]{1,100}(?=@))*)@/gi;
 // A name such as DB_PASSWORD, then : or = or a table's |, with the quotes, stars and backslashes that Markdown and JSON put around them.
+// A quoted value ends at its own kind of quote. Right after "=", as in a settings file, a value ends at the next space.
 const NAMED = new RegExp("((password|passwd|passphrase|pwd|secret|token(?!iz)|api[_-]?key|access[_-]?key|private[_-]?key|account[_-]?key)[\\w.-]{0,40}"
-  + "[\"'`*\\\\ \\t]{0,6}(?:=>|:=|[:=|])[*\\\\ \\t]{0,6})(?:([\"'`])([^\"'`\\n]{1,300})|([^\\s\"'`|*,;<>]{1,300}))", "gi");
+  + "[\"'`*\\\\ \\t]{0,6}(?:=>|:=|[:=|])[*\\\\ \\t]{0,6})(?:([\"'`])(?!\\s)((?:(?!\\3)[^\\n]){1,300}(?=\\3)|[^\"'`\\n]{1,300})"
+  + "|(?<==)((?:[^\\s\"'`|<>]|[\"'](?=\\w)){1,300})|([^\\s\"'`|*,;<>]{1,300}))", "gi");
 const HARMLESS = /^(?:null|undefined|none|true|false|required|optional|string|number|empty|missing|yes|no)$/i;
 
 function looksSecret(name, value, quoted) {
@@ -57,8 +59,8 @@ function hideSecrets(text) {
     if (colon >= 0) return `${scheme}://${login.slice(0, colon)}:[hidden]@`;
     return /^[a-z_-]{1,20}$/i.test(login) ? all : `${scheme}://[hidden]@`; // ssh://git@host is not a secret
   });
-  return out.replace(NAMED, (all, before, name, quote, inQuotes, bare) => {
-    const value = quote ? inQuotes : bare;
+  return out.replace(NAMED, (all, before, name, quote, inQuotes, setting, bare) => {
+    const value = quote ? inQuotes : (setting || bare).replace(/(?<=.)[,;]+$/, "");
     return looksSecret(name, value, Boolean(quote)) ? `${before}${quote || ""}[hidden]` : all;
   });
 }
@@ -320,10 +322,11 @@ function writeLatest(folder, project, { write = writePrivately } = {}) {
   }
 }
 
+const lastTime = (r) => [r.long, r.latest, r.manual, r.scheduled].map((part) => (part ? part.time : "")).sort().pop();
+
 function prune(folder, project) {
   const records = readRecords(folder, project);
   const chosen = choose(records);
-  const lastTime = (r) => [r.long, r.latest, r.manual, r.scheduled].map((part) => (part ? part.time : "")).sort().pop();
   const spare = records.filter((r) => r.session !== chosen?.record.session).sort((a, b) => (lastTime(a) < lastTime(b) ? 1 : -1));
   for (const record of spare.slice(KEEP_SESSIONS - 1)) fs.rmSync(path.join(folder, "sessions", `${record.session}.json`), { force: true });
 }
@@ -376,34 +379,47 @@ async function hookMain() {
 }
 
 // /snapshot runs in Claude's shell, which may have moved to a subfolder. The project is worked out here and never passed in the command,
-// so a folder name can't break the command or add to it.
+// so a folder name can't break the command or add to it. A session that saved before belongs where it saved last.
 function currentProject(session) {
-  if (session) {
-    let folders = [];
-    try { folders = fs.readdirSync(ROOT); } catch { /* nothing saved yet */ }
-    for (const name of folders) {
-      const record = readRecord(path.join(ROOT, name), `${session}.json`);
-      if (record) return record.project;
-    }
-  }
-  for (let folder = process.cwd(); ; folder = path.dirname(folder)) {
+  let folders = [];
+  try { folders = session ? fs.readdirSync(ROOT) : []; } catch { /* nothing saved yet */ }
+  const known = folders.map((name) => readRecord(path.join(ROOT, name), `${session}.json`)).filter(Boolean);
+  return known.sort((a, b) => (lastTime(a) < lastTime(b) ? 1 : -1))[0]?.project || process.cwd();
+}
+
+// The nearest folder above that has a page, up to the top of the git repository.
+function projectAbove(start) {
+  for (let folder = start; !fs.existsSync(path.join(folder, ".git")) && path.dirname(folder) !== folder;) {
+    folder = path.dirname(folder);
     if (sameFolder(ownerOf(folderFor(folder)) || "", folder)) return folder;
-    if (fs.existsSync(path.join(folder, ".git")) || path.dirname(folder) === folder) return process.cwd();
   }
+  return null;
 }
 
 const currentSession = () => (validSession(process.env.CLAUDE_CODE_SESSION_ID) ? process.env.CLAUDE_CODE_SESSION_ID : null);
 
 // Leaves out the session that asks: its own replies aren't what "where was I?" means.
-function show() {
-  const session = currentSession();
-  const project = currentProject(session);
+function pageOf(project, session) {
   const folder = folderFor(project);
+  const file = path.join(folder, "latest.md");
   const records = readRecords(folder, project);
   const others = records.filter((r) => r.session !== session && (r.long || r.manual));
   const from = others.length ? others : records;
-  if (from.length) return render(choose(from), from);
-  try { return fs.readFileSync(path.join(folder, "latest.md"), "utf8"); } catch { return "No snapshot for this folder yet."; }
+  const chosen = choose(from);
+  if (chosen && (chosen.substantial || !isVersion1Page(file))) return render(chosen, from);
+  try { return fs.readFileSync(file, "utf8"); } catch { return null; }
+}
+
+function show() {
+  const session = currentSession();
+  const project = currentProject(session);
+  const page = pageOf(project, session);
+  if (page) return page;
+  const above = projectAbove(project);
+  const pageAbove = above && pageOf(above, session);
+  if (!pageAbove) return "No snapshot for this folder yet.";
+  const name = (folder) => oneLine(clean(folder), 1000);
+  return `${name(project)} has no page of its own. This is the page of a folder above it, ${name(above)}:\n\n${pageAbove}`;
 }
 
 async function manualMain() {

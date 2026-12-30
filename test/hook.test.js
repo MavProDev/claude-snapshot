@@ -399,7 +399,7 @@ test("R-11: looking up and saving from a subfolder reach the project, with no fo
   assert.match(show(place, { cwd: sub }), /IN THE PROJECT/);
   const file = path.join(place.root, "n.md");
   fs.writeFileSync(file, "Next: from below");
-  run(place, HOOK, { cwd: sub, args: ["--manual", "--file", file], env: { ...PERSON, CLAUDE_CODE_SESSION_ID: "fresh" } });
+  run(place, HOOK, { cwd: sub, args: ["--manual", "--file", file], env: { ...PERSON, CLAUDE_CODE_SESSION_ID: "work" } });
   assert.match(onlyLatest(place), /project: proj\n[\s\S]*from below/);
 });
 
@@ -656,4 +656,49 @@ test("headings in a reply stay readable", (t) => {
   const place = makeHome(t);
   stop(place, "s", LONG("Done.\n\n## Next step\n### Detail\ntext"));
   assert.match(onlyLatest(place), /\n\\## Next step\n\\### Detail\n/);
+});
+
+test("RC-1: a new session's note never goes to a folder above, and a page from above is announced", (t) => {
+  const place = makeHome(t);
+  const notes = path.join(place.project, "notes");
+  fs.mkdirSync(notes);
+  stop(place, "old", LONG("ABOVE"));
+  const seen = show(place, { cwd: notes });
+  assert.ok(seen.startsWith(`${notes} has no page of its own. This is the page of a folder above it, ${place.project}:`), seen.slice(0, 200));
+  assert.match(seen, /ABOVE/);
+  const file = path.join(place.root, "n.md");
+  fs.writeFileSync(file, "Next: only for notes");
+  run(place, HOOK, { cwd: notes, args: ["--manual", "--file", file], env: { ...PERSON, CLAUDE_CODE_SESSION_ID: "new" } });
+  assert.match(show(place, { cwd: notes }), /^---\nproject: notes\n[\s\S]*only for notes/);
+  assert.doesNotMatch(show(place), /only for notes/);
+});
+
+test("RC-1: a session saved in two folders belongs to the one it saved in last", (t) => {
+  const place = makeHome(t);
+  const other = path.join(place.root, "a-other"); // sorts before the project
+  fs.mkdirSync(other);
+  for (const [first, last] of [[place.project, other], [other, place.project]]) {
+    stop(place, "s", LONG("FIRST"), { cwd: first });
+    stop(place, "s", LONG("LAST"), { cwd: last });
+    assert.match(show(place, { id: "s", cwd: place.root }), new RegExp(`project: ${path.basename(last)}\\n`));
+  }
+});
+
+test("RC-2, RC-3: looking up falls back to version 1's page, and never crashes", (t) => {
+  const place = makeHome(t);
+  stop(place, "timer", LONG("SCHEDULED"), { extra: { session_crons: [{}] } });
+  assert.match(show(place), /No snapshot for this folder yet/);
+  const folder = path.join(place.snapshots, fs.readdirSync(place.snapshots)[0]);
+  fs.writeFileSync(path.join(folder, "latest.md"), `---\nproject: proj\ncwd: ${place.project}\n---\n\n# Snapshot \u2014 proj \u2014 Apr 25\n\n## Where you were\nV1 GOOD\n`);
+  assert.match(show(place), /V1 GOOD/);
+  stop(place, "s2", "Hi!");
+  assert.match(show(place, { id: "s2" }), /V1 GOOD/);
+});
+
+test("RC-4: passwords that contain quotes, commas or an @ are hidden whole", () => {
+  for (const text of [`DB_PASSWORD="Ab'cdef1234"`, "PASSWORD=ab,cdef1234", "PASSWORD=ab;cdef1234", "PASSWORD=ab'cdef1234", "password: 'x\"cdef1234'", "postgres://u:p@cdef1234@host/db", "https://u:cdef1234@host/@name/x"]) {
+    assert.doesNotMatch(hook.hideSecrets(text), /cdef|1234/, text);
+  }
+  for (const text of ["https://medium.com/@someone/post@2", "f(password=None, user=1)", "Run `password=` first, then the rest"]) assert.equal(hook.hideSecrets(text), text);
+  assert.equal(hook.hideSecrets("`TOKEN=abcd1234` and then the rest"), "`TOKEN=[hidden]` and then the rest");
 });
