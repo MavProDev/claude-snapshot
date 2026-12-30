@@ -15,7 +15,7 @@ function cleanUp(root) {
   try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) {
     const left = fs.existsSync(root) ? fs.readdirSync(root, { recursive: true }).map(String) : [];
     console.log(`clean-up: ${error.code} on ${error.path}; ${left.length} item(s) left: ${left.slice(0, 5).join(", ")}`);
-    const list = process.platform === "win32" ? spawnSync("tasklist", ["/fo", "csv", "/nh"], { encoding: "utf8" }) : spawnSync("ps", ["-axo", "pid,etime,args"], { encoding: "utf8" });
+    const list = process.platform === "win32" ? spawnSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) from $($_.ParentProcessId) $($_.CreationDate) $($_.CommandLine)\" }"], { encoding: "utf8" }) : spawnSync("ps", ["-axo", "pid,etime,args"], { encoding: "utf8" });
     console.log((list.stdout || "").split(/\r?\n/).filter((line) => /git|node|sh\.exe/i.test(line)).join("\n"));
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

@@ -7,6 +7,7 @@ const { spawn, spawnSync } = require("child_process");
 const { WINDOWS, makeHome, run, latestFiles, onlyLatest } = require("./helpers");
 
 const HOOK = path.join(__dirname, "..", "hook.js");
+const hook = require("../hook.js");
 const LONG = (text) => `${text} ${"The details of this step are written out here. ".repeat(6)}`;
 const PERSON = { CLAUDE_CODE_ENTRYPOINT: "cli" };
 
@@ -30,7 +31,7 @@ function start(place, { cwd = place.project, env = {}, source = "startup" } = {}
 function manual(place, text, { env = {}, id = "m1" } = {}) {
   const file = path.join(place.root, "note.md");
   fs.writeFileSync(file, text);
-  const result = run(place, HOOK, { args: ["--manual", "--file", file, "--project", place.project], env: { ...PERSON, CLAUDE_CODE_SESSION_ID: id, ...env } });
+  const result = run(place, HOOK, { args: ["--manual", "--file", file], env: { ...PERSON, CLAUDE_CODE_SESSION_ID: id, ...env } });
   return { ...result, file };
 }
 
@@ -306,7 +307,7 @@ test("a version 1 breadcrumb is never announced", (t) => {
   assert.equal(start(place), "");
 });
 
-test("a manual note is saved, shown first, announced, and its file removed", (t) => {
+test("a manual note leads the page until a newer long reply, is announced, and its file removed", (t) => {
   const place = makeHome(t);
   stop(place, "m1", LONG("BEFORE"));
   const result = manual(place, "Goal: naïve café ☕ 日本\nNext: $(touch PWNED) `x`");
@@ -314,9 +315,10 @@ test("a manual note is saved, shown first, announced, and its file removed", (t)
   assert.match(result.stdout, /^Snapshot saved/);
   assert.match(result.stdout, /claude --resume m1/);
   assert.equal(fs.existsSync(result.file), false);
+  const order = (...words) => { const at = words.map((w) => onlyLatest(place).split("## Where you were\n")[1].indexOf(w)); return at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1])); };
+  assert.ok(order("naïve café ☕ 日本", "BEFORE"));
   stop(place, "m1", LONG("AFTER"));
-  const body = onlyLatest(place);
-  assert.ok(body.indexOf("naïve café ☕ 日本") > 0 && body.indexOf("naïve") < body.indexOf("AFTER"));
+  assert.ok(order("AFTER", "naïve café ☕ 日本"));
   assert.match(start(place), /naïve café ☕ 日本/);
   assert.doesNotMatch(start(place), /AFTER/);
 });
@@ -391,11 +393,249 @@ test("background work is mentioned, and git changes are counted fully", (t) => {
   assert.match(onlyLatest(place), /2 background tasks/);
 });
 
-test("L3: looking up finds the page and saves nothing", (t) => {
+
+const show = (place, { id = "asking", cwd = place.project } = {}) => run(place, HOOK, { args: ["--show"], cwd, env: { ...PERSON, CLAUDE_CODE_SESSION_ID: id } }).stdout;
+
+test("L3, R-5: looking up saves nothing, skips the session that asks, and finds the page after the answer", (t) => {
   const place = makeHome(t);
-  const look = () => run(place, HOOK, { args: ["--where", "--project", place.project], env: PERSON }).stdout.trim();
-  assert.match(look(), /No snapshot/);
+  assert.match(show(place), /No snapshot/);
   assert.equal(latestFiles(place).length, 0);
+  stop(place, "work", LONG("OPEN QUESTION"));
+  assert.match(show(place), /session_id: work\n[\s\S]*OPEN QUESTION/);
+  stop(place, "asking", LONG("You were working on something."));
+  assert.match(show(place), /session_id: work\n[\s\S]*## Where you were\nOPEN QUESTION/);
+  assert.match(onlyLatest(place), /## Earlier sessions here\n- .*session work: OPEN QUESTION/);
+});
+
+test("R-11: looking up and saving from a subfolder reach the project, with no folder name in the command", (t) => {
+  const place = makeHome(t);
+  const sub = path.join(place.project, "src", "deep");
+  fs.mkdirSync(sub, { recursive: true });
+  fs.mkdirSync(path.join(place.project, ".git"));
+  stop(place, "work", LONG("IN THE PROJECT"));
+  assert.match(show(place, { cwd: sub }), /IN THE PROJECT/);
+  const file = path.join(place.root, "n.md");
+  fs.writeFileSync(file, "Next: from below");
+  run(place, HOOK, { cwd: sub, args: ["--manual", "--file", file], env: { ...PERSON, CLAUDE_CODE_SESSION_ID: "fresh" } });
+  assert.match(onlyLatest(place), /project: proj\n[\s\S]*from below/);
+});
+
+test("R-1: passwords are hidden in the forms replies use", () => {
+  const word = "Tr0ub4dor3xyz";
+  for (const text of [`Password: \`${word}\``, `**Password:** ${word}`, `| Password | ${word} |`, `| password | \`${word}\` |`, `{\\"password\\":\\"${word}\\"}`, `password => '${word}'`,
+    `mysql --password ${word}`, `--token=${word}`, `curl -u admin:${word} x`, `Server=x;Pwd=${word};`, `AccountKey=${word}==`, `postgres://a:${word}/${word}@h/db`, `https://${word}@github.com/x`,
+    `https://hooks.slack.com/services/T0/B0/${word}`, `hf_${word}${word}`, `GOCSPX-${word}${word}`, `ya29.${word}${word}`, `SG.${word}${word}.${word}${word}`, `whsec_${word}${word}`, `xapp-${word}`,
+    `API_KEY=${word}`, `"secretKey": "${word}"`, `passphrase = "two words ${word}"`, `Authorization: Basic ${word}`]) {
+    assert.ok(!hook.hideSecrets(text).includes(word), `${text} -> ${hook.hideSecrets(text)}`);
+  }
+  assert.doesNotMatch(hook.hideSecrets("password: hunter2"), /hunter2/);
+});
+
+test("R-3, R-4: ordinary text survives", () => {
+  for (const text of ["a basic understanding of basic authentication", "Token: configured already", "password = process.env.DB_PASS", "max_tokens: undefined", "max_tokens: 4096", "tokenizer = AutoTokenizer.from_pretrained(name)",
+    "I reject files containing -----BEGIN RSA PRIVATE KEY----- in the scanner. NEXT STEP: approve the deploy?", "Password: required", "| Token | Meaning |", "ssh://git@github.com/a/b", "https://medium.com/@someone/post", "secret = getSecret(id)",
+    "The password: field is empty.", "api_key: <your key>", "token: ${TOKEN}", "bearer of bad news"]) {
+    assert.equal(hook.hideSecrets(text), text);
+  }
+});
+
+test("R-2: hostile text doesn't slow a save down", (t) => {
+  const place = makeHome(t);
+  for (const piece of ["a", "f0", "eyJaaaaaaaa-eyJ", "password", "-----BEGIN PRIVATE KEY-----", "a://", "bearer ", "token=\\\\\\", "sk-", "| password | "]) {
+    const began = Date.now();
+    stop(place, "s", `START ${piece.repeat(Math.ceil(1e6 / piece.length))} THE END`);
+    assert.ok(Date.now() - began < 1000, `${piece}: ${Date.now() - began} ms`);
+    assert.match(onlyLatest(place), /THE END/);
+  }
+});
+
+test("R-6: when git can't answer, no old git state is shown", (t) => {
+  const place = makeHome(t);
+  spawnSync("git", ["init", "-q", "-b", "oldbranch", place.project]);
   stop(place, "s", LONG("x"));
-  assert.equal(look(), latestFiles(place)[0]);
+  assert.match(onlyLatest(place), /branch: oldbranch/);
+  stop(place, "s", LONG("y"), { env: withPath(path.join(place.root, "nothing")) });
+  assert.doesNotMatch(onlyLatest(place), /oldbranch/);
+});
+
+test("R-7: clashing projects that save for the first time together stay apart", async (t) => {
+  const place = makeHome(t);
+  for (let round = 0; round < 8; round++) {
+    const folders = [path.join(place.root, `r${round}`, "b"), path.join(place.root, `r${round}-b`)];
+    folders.forEach((folder) => fs.mkdirSync(folder, { recursive: true }));
+    await Promise.all(folders.map((cwd, i) => new Promise((done) => {
+      const child = spawn(process.execPath, [HOOK], { cwd, env: { ...process.env, ...PERSON, HOME: place.home, USERPROFILE: place.home } });
+      child.on("close", done);
+      child.stdin.end(JSON.stringify({ session_id: `p${i}`, cwd, hook_event_name: "Stop", last_assistant_message: LONG(`PROJECT ${i}`) }));
+    })));
+    folders.forEach((cwd, i) => assert.match(start(place, { cwd }), new RegExp(`Session p${i},`)));
+  }
+});
+
+test("R-7: another project's record in the folder is ignored", (t) => {
+  const place = makeHome(t);
+  stop(place, "mine", LONG("MINE"));
+  const time = new Date(Date.now() + 1000).toISOString();
+  fs.writeFileSync(path.join(path.dirname(latestFiles(place)[0]), "sessions", "x.json"), JSON.stringify({ version: 2, session: "x", project: "/other", manual: { text: "FOREIGN", time } }));
+  assert.doesNotMatch(start(place), /FOREIGN|Session x/);
+});
+
+test("R-8: a slow save of the same session doesn't bring the older reply back", async (t) => {
+  const place = makeHome(t);
+  const slow = spawn(process.execPath, [HOOK], { cwd: place.project, env: { ...process.env, ...PERSON, HOME: place.home, USERPROFILE: place.home, ...withPath(hangingGit(place)) } });
+  const closed = new Promise((done) => slow.on("close", done));
+  slow.stdin.end(JSON.stringify({ session_id: "s", cwd: place.project, hook_event_name: "Stop", last_assistant_message: LONG("FIRST") }));
+  while (latestFiles(place).length === 0) await new Promise((done) => setTimeout(done, 5));
+  stop(place, "s", LONG("SECOND"));
+  await closed;
+  assert.match(onlyLatest(place), /## Where you were\nSECOND/);
+});
+
+test("R-10: a short first reply leaves version 1's page alone, a long one replaces it", (t) => {
+  const place = makeHome(t);
+  const folder = path.join(place.snapshots, place.project.replace(/^([A-Za-z]):/, "$1-").replace(/[^A-Za-z0-9_-]/g, "-"));
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "latest.md"), `---\nproject: proj\ncwd: ${place.project}\n---\n\n# Snapshot \u2014 proj \u2014 Apr 25\n\n## Where you were\nV1 GOOD\n`);
+  assert.match(show(place), /V1 GOOD/);
+  stop(place, "s", "Hi!");
+  assert.match(onlyLatest(place), /V1 GOOD/);
+  stop(place, "s", LONG("NEW"));
+  assert.match(onlyLatest(place), /NEW/);
+});
+
+test("R-12: a page written while another session saves is written again", (t) => {
+  const place = makeHome(t);
+  stop(place, "one", LONG("ONE"));
+  const folder = path.dirname(latestFiles(place)[0]);
+  let writes = 0;
+  // The first write happens with stale records: a second session's record appears in the middle of it.
+  hook.writeLatest(folder, place.project, { write: (file, text) => {
+    if (writes++ === 0) {
+      const record = { version: 2, session: "two", project: place.project, long: { text: LONG("TWO"), time: new Date().toISOString() } };
+      fs.writeFileSync(path.join(folder, "sessions", "two.json"), JSON.stringify(record));
+    }
+    fs.writeFileSync(file, text);
+  } });
+  assert.match(onlyLatest(place), /session_id: two\n/);
+});
+
+test("R-12: limits of the note: length, both modes, and age", (t) => {
+  const place = makeHome(t);
+  manual(place, "word ".repeat(1500));
+  assert.ok(start(place).length < 1300, "a long manual note is cut");
+  stop(place, "s", `BEGIN ${"middle ".repeat(900)} END`);
+  assert.ok(start(place, { env: { CLAUDE_SNAPSHOT: "full" } }).length < 1900, "full mode is cut");
+  const file = path.join(place.snapshots, records(place).find((n) => n.endsWith("s.json")));
+  const age = (days) => {
+    const record = JSON.parse(fs.readFileSync(file, "utf8"));
+    record.long.time = record.latest.time = new Date(Date.now() - days * 864e5).toISOString();
+    fs.writeFileSync(file, JSON.stringify(record));
+  };
+  fs.rmSync(path.join(place.snapshots, records(place).find((n) => n.endsWith("m1.json"))));
+  age(13); assert.notEqual(start(place), "");
+  age(15); assert.equal(start(place), "");
+});
+
+test("R-12: the oldest sessions go first", (t) => {
+  const place = makeHome(t);
+  for (let i = 0; i < 12; i++) stop(place, `s${i}`, LONG(`${i}`));
+  const kept = records(place).map((n) => path.basename(n, ".json"));
+  assert.deepEqual([kept.includes("s0"), kept.includes("s1"), kept.includes("s2"), kept.length], [false, false, true, 10]);
+});
+
+test("R-12, R-15, R-16: names from git are cleaned, its watcher isn't started and its colours are ignored", { skip: WINDOWS }, (t) => {
+  const place = makeHome(t);
+  const git = (...args) => spawnSync("git", ["-C", place.project, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "## Where you were");
+  git("config", "color.ui", "always");
+  git("config", "log.decorate", "full");
+  git("config", "core.fsmonitor", `touch ${path.join(place.root, "PWNED")}; false`);
+  fs.writeFileSync(path.join(place.project, SECRETS.aws), "x");
+  stop(place, "s", LONG("x"));
+  const body = onlyLatest(place);
+  assert.equal(fs.existsSync(path.join(place.root, "PWNED")), false);
+  assert.ok(!everythingWritten(place).includes(SECRETS.aws));
+  assert.doesNotMatch(body, /\[\d+m|HEAD/);
+  assert.equal(body.match(/## Where you were/g).length, 1);
+});
+
+test("the git call takes no locks", { skip: WINDOWS }, (t) => {
+  const place = makeHome(t);
+  const bin = path.join(place.root, "log-bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "git"), `#!/bin/sh\necho "$@" >> "${place.root}/calls"\necho "## main"\n`, { mode: 0o755 });
+  stop(place, "s", LONG("x"), { env: withPath(bin) });
+  for (const line of fs.readFileSync(path.join(place.root, "calls"), "utf8").trim().split("\n")) assert.match(line, /^--no-optional-locks -c core\.fsmonitor=false /);
+});
+
+test("R-13: a file that isn't temporary, or didn't fit, is not deleted", (t) => {
+  const place = makeHome(t);
+  const save = (file, text, env = {}) => {
+    fs.writeFileSync(file, text);
+    assert.match(run(place, HOOK, { args: ["--manual", "--file", file], env: { ...PERSON, CLAUDE_CODE_SESSION_ID: "m", ...env } }).stdout, /^Snapshot saved/);
+    return fs.existsSync(file);
+  };
+  assert.equal(save(path.join(place.root, "big.md"), "word ".repeat(3000)), true);
+  const elsewhere = path.join(place.root, "elsewhere");
+  fs.mkdirSync(elsewhere);
+  assert.equal(save(path.join(place.project, "mine.md"), "short", { TMPDIR: elsewhere, TEMP: elsewhere, TMP: elsewhere }), true);
+});
+
+test("R-14: damaged records can't win or reach outside the folder", (t) => {
+  const place = makeHome(t);
+  stop(place, "good", LONG("GOOD"));
+  const sessions = path.join(path.dirname(latestFiles(place)[0]), "sessions");
+  const plant = (name, record) => fs.writeFileSync(path.join(sessions, name), typeof record === "string" ? record : JSON.stringify({ version: 2, project: place.project, ...record }));
+  plant("a.json", { session: "a", long: { text: "BAD", time: "9" } });
+  plant("b.json", { session: "b", long: { text: "BAD", time: "2999-01-01T00:00:00.000Z" } });
+  plant("c.json", { session: "../../../victim", long: { text: "BAD", time: "2026-01-01T00:00:00.000Z" } });
+  plant("d.json", { session: "d", long: { text: 5, time: "2026-01-01T00:00:00.000Z" } });
+  plant("e.json", "null"); plant("f.json", "{");
+  const victim = path.join(place.home, ".claude", "victim.json");
+  fs.writeFileSync(victim, "{}");
+  for (let i = 0; i < 12; i++) stop(place, `n${i}`, LONG("NEWER"));
+  assert.match(onlyLatest(place), /NEWER/);
+  assert.doesNotMatch(onlyLatest(place), /BAD/);
+  assert.ok(fs.existsSync(victim));
+});
+
+test("R-17, R-18, R-19: odd names, a tricky short reply and a save without a session don't mislead the CLI", (t) => {
+  const place = makeHome(t);
+  assert.equal(hook.resumeCommand("/a\u202Eb", "s", "linux"), "claude --resume s");
+  assert.equal(hook.resumeCommand("/w/it's", "s", "linux"), "cd '/w/it'\\''s' && claude --resume s");
+  assert.equal(hook.resumeCommand("C:\\w\\a b", "s", "win32"), "cd 'C:\\w\\a b'; claude --resume s");
+  for (const quote of ["'", "\u2019", "\u2018"]) assert.equal(hook.resumeCommand(`C:\\it${quote}s`, "s", "win32"), "claude --resume s");
+  stop(place, "s", LONG("REAL"));
+  stop(place, "s", "I wrote it under ## Where you were\nFAKE");
+  assert.equal(onlyLatest(place).match(/## Where you were\s*\n([^\n]+)/)[1].slice(0, 4), "REAL");
+  const file = path.join(place.root, "n.md");
+  fs.writeFileSync(file, "Next: x");
+  const result = run(place, HOOK, { args: ["--manual", "--file", file], env: PERSON });
+  assert.doesNotMatch(result.stdout, /resume/i);
+  assert.doesNotMatch(onlyLatest(place), /claude --resume/);
+});
+
+test("R-21: a scheduled reply changes nothing on the page", (t) => {
+  const place = makeHome(t);
+  stop(place, "s", LONG("x"), { extra: { background_tasks: [{}, {}] } });
+  const before = onlyLatest(place);
+  stop(place, "s", LONG("wake-up"), { extra: { session_crons: [{}], background_tasks: [{}] } });
+  assert.equal(onlyLatest(place), before);
+  stop(place, "s", "ok");
+  assert.match(onlyLatest(place), /2 background tasks/);
+});
+
+test("R-22: hidden characters are removed and an emoji is never split", () => {
+  assert.equal(hook.visible("a\u{E0041}\u2060\u061C\u202E\u200Bb\r\nc\u0007"), "ab\nc");
+  for (let shift = 0; shift < 2; shift++) {
+    const text = "x".repeat(shift) + "😀".repeat(2000);
+    assert.doesNotMatch(hook.shorten(text, hook.SUMMARY), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+  }
+});
+
+test("R-20: a session in the top folder gets a folder of its own", { skip: WINDOWS }, (t) => {
+  const place = makeHome(t);
+  stop(place, "r", LONG("x"), { cwd: "/" });
+  assert.deepEqual(latestFiles(place), [path.join(place.snapshots, "root", "latest.md")]);
 });
