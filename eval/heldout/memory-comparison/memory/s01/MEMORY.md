@@ -1,0 +1,1 @@
+- [Sunday bookings question](project_sunday_bookings.md) — Undecided whether existing Sunday bookings may keep their date when edited; form is strict for now

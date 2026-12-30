@@ -1,0 +1,1 @@
+- [shipit --env prompt](project_env_prompt.md) — Missing --env prompts in a terminal and still uses prod in scripts; done for deploy, rollback and migrate remain
