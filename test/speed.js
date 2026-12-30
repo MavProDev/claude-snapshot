@@ -10,17 +10,11 @@ const LIMIT_MS = 1000;
 const sizes = process.argv.slice(2).map(Number);
 let failed = false;
 
-// If the folder can't be deleted, shows what is left in it and which of our programs still run, then tries once more.
-function cleanUp(root) {
-  try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) {
-    const left = fs.existsSync(root) ? fs.readdirSync(root, { recursive: true }).map(String) : [];
-    console.log(`clean-up: ${error.code} on ${error.path}; ${left.length} item(s) left: ${left.slice(0, 5).join(", ")}`);
-    const list = process.platform === "win32" ? spawnSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) from $($_.ParentProcessId) $($_.CreationDate) $($_.CommandLine)\" }"], { encoding: "utf8" }) : spawnSync("ps", ["-axo", "pid,etime,args"], { encoding: "utf8" });
-    console.log((list.stdout || "").split(/\r?\n/).filter((line) => /git|node|sh\.exe/i.test(line)).join("\n"));
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    console.log("clean-up: worked five seconds later");
-  }
+// Fails loudly. On Windows git warns about line endings once per file; that once overflowed the output limit, and node stopped "git add"
+// halfway and left it running.
+function git(project, ...args) {
+  const result = spawnSync("git", ["-C", project, "-c", "core.autocrlf=false", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { stdio: "ignore" });
+  if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.error || result.status}`);
 }
 
 for (const files of sizes.length ? sizes : [10, 1000, 20000]) {
@@ -31,10 +25,11 @@ for (const files of sizes.length ? sizes : [10, 1000, 20000]) {
     if (i < 100) fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(folder, `f${i}.txt`), `file ${i}\n`);
   }
-  // Without the last two settings, git tidies up in the background after the commit, and that disturbs both the timing and the clean-up.
-  for (const args of [["init", "-q"], ["config", "gc.auto", "0"], ["config", "maintenance.auto", "false"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "all"]]) {
-    spawnSync("git", ["-C", project, ...args]);
-  }
+  git(project, "init", "-q");
+  git(project, "config", "gc.auto", "0"); // no tidying up in the background: it would disturb the timing
+  git(project, "config", "maintenance.auto", "false");
+  git(project, "add", ".");
+  git(project, "commit", "-qm", "all");
   fs.appendFileSync(path.join(project, "d0", "f0.txt"), "changed\n");
   const env = { ...process.env, HOME: root, USERPROFILE: root, CLAUDE_CODE_ENTRYPOINT: "cli" };
   delete env.CLAUDE_PROJECT_DIR;
@@ -49,8 +44,8 @@ for (const files of sizes.length ? sizes : [10, 1000, 20000]) {
   const [saved] = fs.readdirSync(path.join(root, ".claude", "snapshots"));
   const page = fs.readFileSync(path.join(root, ".claude", "snapshots", saved, "latest.md"), "utf8");
   const p95 = times[Math.ceil(RUNS * 0.95) - 1];
-  console.log(`${files} files: median ${times[RUNS / 2].toFixed(0)} ms, 95th percentile ${p95.toFixed(0)} ms, git state ${/## Git state/.test(page) ? "saved" : "MISSING"}`);
-  if (p95 > LIMIT_MS) failed = true;
-  cleanUp(root);
+  console.log(`${files} files: median ${times[RUNS / 2].toFixed(0)} ms, 95th percentile ${p95.toFixed(0)} ms, git state ${/\*\*Status:\*\* 1 changed/.test(page) ? "saved" : "MISSING"}`);
+  if (p95 > LIMIT_MS || !/1 changed/.test(page)) failed = true;
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 process.exit(failed ? 1 : 0);
