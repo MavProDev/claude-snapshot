@@ -1,0 +1,52 @@
+name: windows steps
+# Temporary: runs the owner's upgrade steps in Windows PowerShell 5.1 with the real Claude Code. No model call.
+on:
+  push:
+    branches: [modernize/snapshot-wincheck]
+permissions:
+  contents: read
+jobs:
+  steps:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm install -g @anthropic-ai/claude-code@2.1.358
+      - name: version 1 first
+        run: |
+          $dir = "$HOME\.claude\skills\snapshot"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item test\v1\hook.js, test\v1\install-hook.js $dir
+          node "$dir\install-hook.js"
+          Select-String -Path "$HOME\.claude\settings.json" -Pattern "hook.js" | Measure-Object | Select-Object Count
+      - name: upgrade, as the owner will
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          $sha = "02ec16e"
+          $dir = "$HOME\.claude\skills\snapshot"
+          $web = "https://raw.githubusercontent.com/MavProDev/claude-snapshot/$sha"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest -UseBasicParsing "$web/SKILL.md" -OutFile "$dir\SKILL.md"
+          Invoke-WebRequest -UseBasicParsing "$web/hook.js" -OutFile "$dir\hook.js"
+          Invoke-WebRequest -UseBasicParsing "$web/install-hook.js" -OutFile "$dir\install-hook.js"
+          (Get-FileHash "$dir\hook.js").Hash.ToLower()
+          node "$dir\install-hook.js"
+          "settings.json now:"
+          Get-Content "$HOME\.claude\settings.json"
+          claude plugin list
+      - name: save, list, look up
+        run: |
+          $env:CLAUDE_CODE_ENTRYPOINT = "cli"
+          $json = @{ hook_event_name = "Stop"; session_id = "win-1"; cwd = "$PWD"; last_assistant_message = ("Next: try it on Windows. " * 12) } | ConvertTo-Json -Compress
+          $json | node "$HOME\.claude\skills\snapshot\hook.js"
+          Get-ChildItem "$HOME\.claude\snapshots" -Recurse -Filter latest.md | Select-Object LastWriteTime, FullName | Format-List
+          node "$HOME\.claude\skills\snapshot\hook.js" --show
+      - name: uninstall, as in the README
+        run: |
+          node "$HOME/.claude/skills/snapshot/install-hook.js" --uninstall
+          claude plugin list
